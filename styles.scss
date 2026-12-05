@@ -16,8 +16,8 @@ $imd-text: #1f2328;
 $imd-text-muted: #656d76;
 $imd-text-subtle: rgba(0, 0, 0, 0.6);
 
-$imd-radius-full: 100%;
 $imd-radius-panel: 12px;
+$imd-radius-button: 12px;
 $imd-radius-control: 6px;
 $imd-radius-small: 4px;
 // Pill radius for the horizontal context menu (half its rendered height).
@@ -50,14 +50,14 @@ $imd-z-menu: 10000;
   color: $imd-text;
 }
 
-// Shared circular action button.
+// Shared action button with a soft, slightly rounded shape.
 @mixin imd-action-button {
   width: $imd-btn-size;
   height: $imd-btn-size;
   padding: 0;
   border: none;
   background-color: $imd-btn-bg;
-  border-radius: $imd-radius-full;
+  border-radius: $imd-radius-button;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -298,7 +298,7 @@ body.options-page {
   align-items: center;
   height: 24px;
   padding: 0 8px;
-  border-radius: $imd-radius-small;
+  border-radius: 8px;
   background-color: rgba(0, 0, 0, 0.72);
   color: rgba(255, 255, 255, 0.9);
   font:
@@ -309,12 +309,15 @@ body.options-page {
   white-space: nowrap;
   user-select: none;
   pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.15s ease;
 
-  &.imd-show {
-    opacity: 1;
+  &[hidden] {
+    display: none;
   }
+}
+
+// The lightbox sits above the page; keep its badge above the overlay too.
+.imd-size-label.imd-lightbox-size {
+  z-index: $imd-z-menu + 1;
 }
 
 .imd-preview-btn[hidden],
@@ -618,14 +621,6 @@ body.options-page {
   align-items: center;
   gap: 8px;
   z-index: $imd-z-menu;
-}
-
-.imd-lightbox-info {
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 12px;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  white-space: nowrap;
-  user-select: none;
 }
 
 .imd-lightbox-actions-row {

@@ -129,7 +129,7 @@ function getCachedComputedStyle(element) {
 }
 
 /** Check if a media element is actually visible (not hidden, opacity 0, etc.). */
-function isMediaActuallyVisible(media) {
+export function isMediaActuallyVisible(media) {
   const hasBackgroundProxy = hasVisibleBackgroundProxy(media);
   if (
     typeof media.checkVisibility === "function" &&

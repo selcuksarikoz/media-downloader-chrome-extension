@@ -21,7 +21,10 @@ import {
   setButtonLabel,
 } from "./action-ui.js";
 import { computeActionGroupPosition } from "./action-position.js";
-import { getMediaHoverTargets } from "./action-visibility.js";
+import {
+  getMediaHoverTargets,
+  isMediaActuallyVisible,
+} from "./action-visibility.js";
 import {
   isInstagramVideoPlayerMedia,
   syncInstagramNativeVideoControls,
@@ -35,6 +38,7 @@ import { captureVideoFrame } from "./capture-core.js";
 import { copyImageToClipboard, copyVideoFrameToClipboard } from "./clipboard.js";
 import { openLightbox } from "./lightbox.js";
 import { showToast } from "./toast.js";
+import { createSizeBadge, formatImageSize, positionSizeBadge, showSizeBadge, hideSizeBadge } from "./size-badge.js";
 
 export const mediaIntersectionObserver = new IntersectionObserver(
   (entries) => {
@@ -43,9 +47,16 @@ export const mediaIntersectionObserver = new IntersectionObserver(
       if (entry.isIntersecting && entry.intersectionRatio > 0) {
         visibleMedia.add(media);
         processMedia(media);
+        if (media._imdSizeLabel && isMediaActuallyVisible(media)) {
+          showSizeBadge(media._imdSizeLabel);
+          positionSizeBadge(media._imdSizeLabel, media.getBoundingClientRect());
+        }
         return;
       }
       visibleMedia.delete(media);
+      if (media._imdSizeLabel) {
+        hideSizeBadge(media._imdSizeLabel);
+      }
       const group = mediaControls.get(media);
       if (group) hideActionGroup(group);
     });
@@ -74,6 +85,12 @@ export const mediaResizeObserver = new ResizeObserver((entries) => {
       );
       group.style.top = `${top}px`;
       group.style.left = `${left}px`;
+    }
+    if (target._imdSizeLabel && visibleMedia.has(target) && isMediaActuallyVisible(target)) {
+      positionSizeBadge(target._imdSizeLabel, target.getBoundingClientRect());
+      showSizeBadge(target._imdSizeLabel);
+    } else if (target._imdSizeLabel) {
+      hideSizeBadge(target._imdSizeLabel);
     }
   });
 });
@@ -120,44 +137,26 @@ export function processMedia(media) {
     const w = media.naturalWidth || 0;
     const h = media.naturalHeight || 0;
     if (w && h) {
-      const sizeLabel = document.createElement("div");
-      sizeLabel.className = "imd-size-label";
-      sizeLabel.textContent = `${w}×${h}`;
+      // Size is always visible at the image's bottom-left; no hover needed.
+      const sizeLabel = createSizeBadge(formatImageSize(w, h));
       document.body.appendChild(sizeLabel);
       media._imdSizeLabel = sizeLabel;
 
-      const positionSizeLabel = () => {
-        const rect = media.getBoundingClientRect();
-        sizeLabel.style.top = `${rect.top + rect.height - sizeLabel.offsetHeight - 6}px`;
-        sizeLabel.style.left = `${rect.left + 6}px`;
-      };
-
-      const showSizeLabel = () => {
-        if (!visibleMedia.has(media)) return;
-        sizeLabel.classList.add("imd-show");
-        positionSizeLabel();
-      };
-      const hideSizeLabel = () => sizeLabel.classList.remove("imd-show");
-
-      const sizeHoverTargets = getMediaHoverTargets(media);
-      const onEnter = showSizeLabel;
-      const onLeave = hideSizeLabel;
-      const onScroll = () => {
-        sizeLabel.classList.remove("imd-show");
-      };
-      sizeHoverTargets.forEach((target) => {
-        target.addEventListener("mouseenter", onEnter);
-        target.addEventListener("mouseleave", onLeave);
-      });
-      window.addEventListener("scroll", onScroll, true);
+      const position = () => positionSizeBadge(sizeLabel, media.getBoundingClientRect());
+      position();
+      window.addEventListener("scroll", position, true);
+      window.addEventListener("resize", position);
       media._imdSizeLabelCleanup = () => {
-        sizeHoverTargets.forEach((target) => {
-          target.removeEventListener("mouseenter", onEnter);
-          target.removeEventListener("mouseleave", onLeave);
-        });
-        window.removeEventListener("scroll", onScroll, true);
+        window.removeEventListener("scroll", position, true);
+        window.removeEventListener("resize", position);
         sizeLabel.remove();
       };
+
+      // Initially hide; IntersectionObserver will show when visible
+      hideSizeBadge(sizeLabel);
+      if (visibleMedia.has(media) && isMediaActuallyVisible(media)) {
+        showSizeBadge(sizeLabel);
+      }
     }
   }
 

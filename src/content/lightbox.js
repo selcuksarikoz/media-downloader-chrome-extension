@@ -6,6 +6,7 @@ import { resolveHighestResolutionImageUrl } from "./image-resolution.js";
 import { createLightboxCropController } from "./crop-overlay.js";
 import { repositionOpenControls } from "./action-visibility.js";
 import { copyImageToClipboard } from "./clipboard.js";
+import { createSizeBadge, positionSizeBadge } from "./size-badge.js";
 
 /**
  * Open a full-size lightbox overlay for an image (or a captured video frame).
@@ -93,12 +94,19 @@ export async function openLightbox(media, url, downloadUrl, options = {}) {
         <button type="button" class="imd-action-btn imd-copy-btn" title="Copy image to clipboard" aria-label="Copy image to clipboard">${COPY_ICON}</button>
         <button type="button" class="imd-action-btn imd-crop-btn" title="Toggle crop" aria-label="Toggle crop">${CROP_ICON}</button>
       </div>
-      <span class="imd-lightbox-info"></span>
     `;
-    const infoEl = actions.querySelector(".imd-lightbox-info");
+    // Same badge as the hover size label, placed at the image's bottom-left.
+    const infoEl = createSizeBadge("", "imd-lightbox-size");
+    infoEl.hidden = true;
+    const positionInfoBadge = () => positionSizeBadge(infoEl, img.getBoundingClientRect());
+    const infoObserver = new ResizeObserver(positionInfoBadge);
+    infoObserver.observe(img);
     let infoText = "";
     const setInfo = (text) => {
       infoText = text;
+      infoEl.textContent = text;
+      infoEl.hidden = false;
+      positionInfoBadge();
       crop?.refreshInfo();
     };
     const infoAbort = new AbortController();
@@ -198,6 +206,7 @@ export async function openLightbox(media, url, downloadUrl, options = {}) {
     const anchor = document.getElementById("MediaViewer")?.open
       ? document.getElementById("MediaViewer")
       : document.body;
+    overlay.appendChild(infoEl);
     anchor.appendChild(overlay);
     anchor.appendChild(actions);
 
@@ -208,6 +217,8 @@ export async function openLightbox(media, url, downloadUrl, options = {}) {
     overlay.addEventListener("scroll", repositionOpenControls, {
       passive: true,
     });
+    overlay.addEventListener("scroll", positionInfoBadge, { passive: true });
+    window.addEventListener("resize", positionInfoBadge);
 
     const escHandler = (e) => {
       if (e.key === "Escape") {
@@ -254,8 +265,11 @@ export async function openLightbox(media, url, downloadUrl, options = {}) {
         console.warn("[Media Downloader] Crop cleanup failed:", error);
       }
       infoAbort.abort();
+      infoObserver.disconnect();
       document.removeEventListener("keydown", escHandler, true);
       overlay.removeEventListener("scroll", repositionOpenControls);
+      overlay.removeEventListener("scroll", positionInfoBadge);
+      window.removeEventListener("resize", positionInfoBadge);
       const activeElement = document.activeElement;
       if (actions.contains(activeElement)) activeElement.blur();
       overlay.remove();
@@ -333,6 +347,7 @@ export async function openLightbox(media, url, downloadUrl, options = {}) {
 
         container.classList.remove("imd-lightbox-fullwidth");
       }
+      positionInfoBadge();
     }
 
     function toggleZoom(e) {
