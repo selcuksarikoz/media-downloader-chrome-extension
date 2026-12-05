@@ -103,6 +103,21 @@ availability, playback state, or lifecycle of another action.
   a media action.
 - PiP is video-only, shown only when supported, and reflects entry/exit state.
 
+### Download filenames and the Save As flow
+
+- Saved filenames must follow the media's own name. If the source URL contains a
+  filename (for example `.../photo.png` or `.../img/a4zVKPSc8gT`), that basename
+  is mandatory; never fall back to a generic `download` name in that case.
+- When no name exists in the link, use a timestamped fallback:
+  `image-<timestamp>.<ext>` for images and `video-<timestamp>.<ext>` for videos.
+  A trim may keep `video-<timestamp>.mp4`.
+- The Save As flow must keep its original behaviour: the native dialog opens in
+  the folder used for the previous save. Never pass `filename` to
+  `chrome.downloads.download` when `saveAs` is true — Chromium/Brave resolves it
+  against the Downloads directory and the dialog stops remembering the last
+  folder. Image downloads keep the source URL and its original format; do not
+  re-encode them into the capture format.
+
 ## Hover/context-menu parity
 
 - `buildMediaActionButtons` and `attachMediaActionHandlers` are the single shared

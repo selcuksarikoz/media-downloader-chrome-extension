@@ -108,12 +108,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .catch((error) => sendResponse({ ok: false, error: error.message }));
     return true;
   }
-  if (message.action === "downloadImageBlob") {
-    saveImageBlob(message, sender.tab?.id)
-      .then((downloadId) => sendResponse({ ok: true, downloadId }))
-      .catch((error) => sendResponse({ ok: false, error: error.message }));
-    return true;
-  }
   if (message.action === "download") {
     downloadMedia(message, sender.tab?.id)
       .then((result) =>
@@ -942,33 +936,6 @@ function downloadPreparedUrl({ url, filename, folder, saveAs }, tabId, offscreen
       },
     );
   });
-}
-
-/** Download an image that the content script re-encoded into the chosen format. */
-async function saveImageBlob({ dataUrl, mimeType, filename, folder, saveAs }, tabId) {
-  // Extension messages are JSON-serialized, so bytes travel as a data: URL
-  // rather than an ArrayBuffer (which a worker would receive as a plain object).
-  if (typeof dataUrl !== "string" || !/^data:image\/[a-z0-9.+-]+;base64,/i.test(dataUrl)) {
-    throw new TypeError("Image data must be an image data: URL.");
-  }
-  if (typeof filename !== "string" || !filename) {
-    throw new TypeError("Image filename must be a non-empty string.");
-  }
-  if (typeof mimeType !== "string" || !/^image\//i.test(mimeType)) {
-    throw new TypeError("Image MIME type is required.");
-  }
-  const response = await fetch(dataUrl);
-  if (!response.ok) throw new Error("Image data could not be decoded.");
-  const blob = await response.blob();
-  const { url, isObjectUrl } = await createDownloadableUrl(blob);
-  try {
-    const downloadId = await downloadPreparedUrl({ url, filename, folder, saveAs }, tabId);
-    if (isObjectUrl) activeBlobUrls.set(downloadId, { jobId: null, url, isObjectUrl });
-    return downloadId;
-  } catch (error) {
-    if (isObjectUrl) URL.revokeObjectURL(url);
-    throw error;
-  }
 }
 
 function getFilenameFromUrl(url, mediaType = "image") {

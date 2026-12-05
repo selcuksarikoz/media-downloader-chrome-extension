@@ -3,7 +3,6 @@ import { getFrameCaptureFormat, getClipboardImageFormat } from "./utils.js";
 import { captureVideoFrameBlobWithFallbacks } from "./capture-core.js";
 import { resolveHighestResolutionImageUrl } from "./image-resolution.js";
 import { fetchImageBlob, fetchImageBlobViaBackground } from "./media-fetch.js";
-import { convertImageBlobToFormat } from "./image-format.js";
 
 export async function copyImageToClipboard(image) {
   const url = await resolveHighestResolutionImageUrl(image);
@@ -40,7 +39,23 @@ async function copyBlobToClipboard(blob) {
   // re-encode to PNG so the same code path works for direct, CORS, and
   // non-CORS images (and captured video frames) without relying on the
   // server-supplied Content-Type or `ClipboardItem.supports` heuristics.
-  const png = await convertImageBlobToFormat(blob, getFrameCaptureFormat("png"));
+  const png = await convertImageBlobToPng(blob);
   await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
   return "png";
+}
+
+/** Re-encode any image blob into a PNG blob. */
+async function convertImageBlobToPng(blob) {
+  const bitmap = await createImageBitmap(blob);
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  canvas.getContext("2d").drawImage(bitmap, 0, 0);
+  bitmap.close();
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (png) => (png ? resolve(png) : reject(new Error("PNG conversion failed."))),
+      "image/png",
+    );
+  });
 }
