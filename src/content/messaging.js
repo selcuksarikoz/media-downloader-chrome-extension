@@ -13,6 +13,8 @@ import { processAllMedia } from "./media-tracking.js";
 import { downloadMedia } from "./media-download.js";
 import { refreshMediaActionState } from "./action-ui.js";
 import { showToast } from "./toast.js";
+import { isInstagramPage, isInstagramDirectVideoUrl } from "./utils.js";
+import { getInstagramReelLink } from "./instagram.js";
 
 chrome.runtime.onMessage.addListener((message) => {
   if (message?.action === "independentMuxResult" && message.muxId) {
@@ -119,6 +121,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 export function getPopupMediaList() {
   let position = 0;
   const media = [];
+  const isIG = isInstagramPage();
   capturedVideos.forEach((video, videoId) => {
     if (
       !video?.isConnected ||
@@ -130,20 +133,49 @@ export function getPopupMediaList() {
     position += 1;
     const source = video.currentSrc || video.src;
     let sourceLabel = "Page stream";
+    let isInstagram = false;
+    let isAdaptive = false;
     if (source.startsWith("blob:")) {
       sourceLabel = "Blob stream";
     } else {
       try {
-        sourceLabel = new URL(source, document.baseURI).hostname;
+        const url = new URL(source, document.baseURI);
+        sourceLabel = url.hostname;
+        if (url.hostname.endsWith(".fbcdn.net") || url.hostname.endsWith(".cdninstagram.com")) {
+          sourceLabel = "Instagram CDN";
+          isInstagram = true;
+        }
+        if (/\.(m3u8|mpd)(\?|$)/i.test(url.pathname)) {
+          isAdaptive = true;
+        }
       } catch {}
     }
     const poster = video.poster || "";
     const downloadStatus = popupVideoStatuses.get(videoId);
+    
+    // Try to get a better title for Instagram
+    let title = `Video ${position}`;
+    if (isIG) {
+      const reelLink = getInstagramReelLink(video);
+      if (reelLink) {
+        const href = reelLink.getAttribute("href") || "";
+        const match = href.match(/(?:reel|reels|p)\/([^\/]+)/);
+        if (match) title = `Reel: ${match[1]}`;
+      } else {
+        const caption = video.closest('[role="article"]')?.querySelector('h1, [data-testid="post-caption"]')?.textContent?.trim();
+        if (caption) title = caption.slice(0, 50);
+      }
+    } else if (video.dataset.imdVideoTitle) {
+      title = video.dataset.imdVideoTitle;
+    }
+    
     media.push({
       id: videoId,
-      title: `Video ${position}`,
+      title,
       pageTitle: document.title || location.hostname,
       sourceLabel,
+      isInstagram,
+      isAdaptive,
       duration: Number.isFinite(video.duration) ? video.duration : 0,
       width: video.videoWidth || 0,
       height: video.videoHeight || 0,

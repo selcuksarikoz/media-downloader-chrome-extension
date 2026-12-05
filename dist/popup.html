@@ -10,22 +10,54 @@
   <body>
     <main class="shell">
       <header class="topbar">
-        <h1>Media Downloader</h1>
+        <div class="brand">
+          <svg class="logo" viewBox="0 0 128 128" width="24" height="24" aria-hidden="true">
+            <defs>
+              <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#1a1a2e"/>
+                <stop offset="100%" stop-color="#16213e"/>
+              </linearGradient>
+              <linearGradient id="arrow" x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#e94560"/>
+                <stop offset="50%" stop-color="#ff6b6b"/>
+                <stop offset="100%" stop-color="#ffa07a"/>
+              </linearGradient>
+              <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+                <feGaussianBlur stdDeviation="1.5" result="blur"/>
+                <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+            </defs>
+            <circle cx="64" cy="64" r="60" fill="url(#bg)" stroke="#0f3460" stroke-width="1.5"/>
+            <path d="M38 36 L88 64 L38 92 Z" fill="url(#arrow)" filter="url(#glow)" opacity="0.9"/>
+            <path d="M64 28 L64 70 M54 60 L64 70 L74 60" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.95"/>
+            <g fill="#fff" opacity="0.2"><rect x="18" y="100" width="28" height="16" rx="2"/><rect x="50" y="100" width="28" height="16" rx="2"/><rect x="82" y="100" width="28" height="16" rx="2"/></g>
+            <path d="M64 108 L54 100 L54 116 Z" fill="#e94560" opacity="0.8"/>
+          </svg>
+          <h1>Media Downloader</h1>
+        </div>
         <span id="count" class="count" aria-live="polite">0 found</span>
       </header>
 
       <section id="notice" class="notice" hidden></section>
-      <section id="media-list" class="media-list" aria-live="polite"></section>
+      
+      <section id="media-list" class="media-list" aria-live="polite" role="list"></section>
 
       <section id="empty" class="empty" hidden>
-        <p>No videos detected on this page.</p>
+        <svg class="empty-icon" viewBox="0 0 64 64" width="48" height="48" aria-hidden="true">
+          <circle cx="32" cy="32" r="30" fill="none" stroke="currentColor" stroke-width="2" opacity="0.3"/>
+          <path d="M20 22 L40 32 L20 42 Z" fill="currentColor" opacity="0.5"/>
+          <path d="M36 22 L46 32 L36 42" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.5"/>
+        </svg>
+        <p>No videos detected on this page</p>
         <button id="scan-empty" class="text-button" type="button">Scan again</button>
       </section>
 
       <footer class="footer">
-        <button id="scan" class="footer-button" type="button">Scan again</button>
-        <button id="clear" class="footer-button" type="button">Clear list</button>
-        <button id="download-all" class="footer-button primary" type="button">Download all</button>
+        <div class="footer-right">
+          <button id="scan" class="footer-button" type="button">Scan again</button>
+          <button id="clear" class="footer-button" type="button">Clear list</button>
+          <button id="download-all" class="footer-button primary" type="button">Download all</button>
+        </div>
       </footer>
     </main>
   </body>

@@ -11,7 +11,7 @@ import {
   popupVideoStatuses,
   setMediaMutationObserver,
 } from "./state.js";
-import { createCaptureId } from "./utils.js";
+import { createCaptureId, isInstagramPage } from "./utils.js";
 import {
   buildMediaActionButtons,
   attachActionGroup,
@@ -31,6 +31,8 @@ import {
   removeInstagramNativeVideoControls,
   applyStoryVideoFix,
   removeStoryVideoFix,
+  getInstagramReelLink,
+  getAssociatedVideoPlayer,
 } from "./instagram.js";
 import { downloadMedia, previewMedia, togglePictureInPicture } from "./media-download.js";
 import { triggerTrim } from "./video-trim.js";
@@ -98,7 +100,30 @@ export const mediaResizeObserver = new ResizeObserver((entries) => {
 function isValidMedia(media) {
   const width = media.clientWidth || media.width;
   const height = media.clientHeight || media.height;
-  if (width < settings.minWidth || height < settings.minWidth) return false;
+  if (width < settings.minWidth || height < settings.minWidth) {
+    // For videos, be more lenient - they might not have dimensions until played
+    // or might be in a container on Instagram
+    if (media.tagName === "VIDEO") {
+      const isIG = isInstagramPage();
+      if (isIG) {
+        // On Instagram, check if video has a source or can play
+        if (media.currentSrc || media.src || media.querySelector("source[src]")) {
+          return true;
+        }
+        // Also check parent containers for reel/post context
+        const reelLink = getInstagramReelLink(media);
+        const player = getAssociatedVideoPlayer(media);
+        if (reelLink || player) return true;
+      }
+      // For non-Instagram, wait for metadata
+      if (!media.dataset.imdWaiting) {
+        media.dataset.imdWaiting = "true";
+        media.addEventListener("loadedmetadata", () => processMedia(media), { once: true });
+      }
+      return false;
+    }
+    return false;
+  }
   if (media.dataset.imdProcessed) return false;
   return true;
 }

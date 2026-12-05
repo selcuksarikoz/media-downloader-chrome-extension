@@ -78,7 +78,10 @@ export function isInstagramDirectVideoUrl(value) {
     const url = new URL(value, globalThis.document?.baseURI);
     return (
       url.protocol === "https:" &&
-      (url.hostname.endsWith(".fbcdn.net") || url.hostname.endsWith(".cdninstagram.com"))
+      (url.hostname.endsWith(".fbcdn.net") ||
+        url.hostname.endsWith(".cdninstagram.com") ||
+        url.hostname.endsWith(".fna.fbcdn.net") ||
+        url.hostname.includes("instagram") && url.hostname.includes("fbcdn"))
     );
   } catch {
     return false;
@@ -97,4 +100,16 @@ export function isTelegramProgressiveUrl(value) {
   } catch {
     return false;
   }
+}
+
+/** Extract a meaningful filename from an Instagram reel/video URL. */
+export function getInstagramVideoFilename(video) {
+  if (!isInstagramPage()) return null;
+  const reelLink = video.closest('a[href*="/reel/"], a[href*="/reels/"], a[href*="/p/"]');
+  if (reelLink) {
+    const href = reelLink.getAttribute("href") || "";
+    const match = href.match(/(?:reel|reels|p)\/([^\/]+)/);
+    if (match) return `instagram-reel-${match[1]}.mp4`;
+  }
+  return `instagram-${Date.now()}.mp4`;
 }

@@ -13,6 +13,7 @@ import {
   isInstagramDirectVideoUrl,
   isInstagramPage,
 } from "./utils.js";
+import { getInstagramReelLink } from "./instagram.js";
 import { BLOB_DOWNLOAD_EVENT, PAGE_MEDIA_DOWNLOAD_EVENT } from "./constants.js";
 import { sendBlobStoreMessage } from "./blob-store.js";
 import { showToast } from "./toast.js";
@@ -210,7 +211,23 @@ function startStreamedDownload(video, url, filename, eventName) {
 
 /** Download a page-owned media URL through the page's Service Worker. */
 function streamPageVideo(video, url) {
-  const filename = isInstagramPage() ? `video-${Date.now()}.mp4` : getSuggestedVideoName(video);
+  let filename;
+  if (isInstagramPage()) {
+    const reelLink = getInstagramReelLink(video);
+    if (reelLink) {
+      const href = reelLink.getAttribute("href") || "";
+      const match = href.match(/(?:reel|reels|p)\/([^\/]+)/);
+      if (match) {
+        filename = `instagram-reel-${match[1]}.mp4`;
+      } else {
+        filename = `instagram-${Date.now()}.mp4`;
+      }
+    } else {
+      filename = `instagram-${Date.now()}.mp4`;
+    }
+  } else {
+    filename = getSuggestedVideoName(video);
+  }
   startStreamedDownload(video, url, filename, PAGE_MEDIA_DOWNLOAD_EVENT);
 }
 

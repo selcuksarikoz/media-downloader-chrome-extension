@@ -155,7 +155,8 @@ export async function openLightbox(media, url, downloadUrl, options = {}) {
         return;
       }
       e.currentTarget.disabled = true;
-      const downloadPromise = downloadMedia(img, mediaUrl);
+      // Use the original media element for consistent URL resolution (fixes format mismatch)
+      const downloadPromise = downloadMedia(media, mediaUrl);
       // Do not keep a full-page overlay mounted while Chrome accepts the
       // download. Owned blob URLs remain valid for the cleanup grace period.
       close();

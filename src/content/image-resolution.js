@@ -20,6 +20,17 @@ const URL_ATTRIBUTES = [
 ];
 const IMAGE_PROBE_TIMEOUT_MS = 5000;
 
+const resolvedUrlCache = new WeakMap();
+
+function getFormatPriority(url) {
+  const ext = url.split(".").pop()?.toLowerCase();
+  if (ext === "jpg" || ext === "jpeg") return 3;
+  if (ext === "png") return 2;
+  if (ext === "webp") return 1;
+  if (ext === "avif") return 0;
+  return -1;
+}
+
 export function getHighestResolutionImageUrl(img) {
   return rankImageCandidates(collectImageCandidates(img))[0]?.url || "";
 }
@@ -87,12 +98,20 @@ function rankImageCandidates(candidates) {
     const widthDiff = b.estimatedWidth - a.estimatedWidth;
     if (widthDiff) return widthDiff;
     if (a.originalHint !== b.originalHint) return b.originalHint ? 1 : -1;
+    // Prefer original formats (JPG > PNG > WebP > AVIF) when dimensions are equal
+    const formatDiff = getFormatPriority(b.url) - getFormatPriority(a.url);
+    if (formatDiff) return formatDiff;
     return b.order - a.order;
   });
 }
 
 /** Resolve the widest declared URL, probing candidates without size descriptors. */
 export async function resolveHighestResolutionImageUrl(img) {
+  // Return cached result if available for consistent downloads
+  if (resolvedUrlCache.has(img)) {
+    return resolvedUrlCache.get(img);
+  }
+
   let candidates = collectImageCandidates(img);
   const best = rankImageCandidates(candidates)[0];
   if (needsInstagramOriginal(best)) {
@@ -108,7 +127,9 @@ export async function resolveHighestResolutionImageUrl(img) {
       }),
     );
   }
-  return rankImageCandidates(candidates)[0]?.url || "";
+  const url = rankImageCandidates(candidates)[0]?.url || "";
+  if (url) resolvedUrlCache.set(img, url);
+  return url;
 }
 
 function probeImageWidth(url) {

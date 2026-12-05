@@ -9,6 +9,7 @@ export {
   isInstagramPage,
   isInstagramDirectVideoUrl,
   isTelegramProgressiveUrl,
+  getInstagramVideoFilename,
 } from "../shared/utils.js";
 
 export function abortError() {
