@@ -2,8 +2,14 @@ import { buildBrowserDownloadOptions } from "./src/background/download-options.j
 import {
   canFetchWithReferrer,
   fetchMediaWithReferrer,
+  fetchWithReferer,
   probeHotlinkProtection,
 } from "./src/background/hotlink-download.js";
+import {
+  prepareCorsFetch,
+  releaseCorsFetch,
+} from "./src/background/cors-fetch.js";
+import { clearStaleHeaderRules } from "./src/background/dnr-headers.js";
 import {
   hasForbiddenFolder,
   replaceFileExtension as replaceExtension,
@@ -28,6 +34,8 @@ const DIRECT_DOWNLOAD_STORAGE_KEY = "activeDirectDownloads";
 let directDownloadPersistQueue = Promise.resolve();
 const OFFSCREEN_DOCUMENT_PATH = "ffmpeg/ffmpeg-offscreen.html";
 let creatingOffscreenDocument = null;
+
+clearStaleHeaderRules();
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.target === "background" && message.action === "independentMuxProgress") {
@@ -66,6 +74,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .catch((error) => sendResponse({ ok: false, error: error.message }));
     return true;
   }
+  if (message?.action === "prepareCorsFetch") {
+    prepareCorsFetch(message.requestId, message.url, message.origin)
+      .then(() => sendResponse({ ok: true }))
+      .catch((error) => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+  if (message?.action === "releaseCorsFetch") {
+    if (typeof message.requestId !== "string" || !message.requestId) {
+      sendResponse({ ok: false, error: "CORS fetch request id is required." });
+      return;
+    }
+    releaseCorsFetch(message.requestId);
+    sendResponse({ ok: true });
+    return;
+  }
   if (message?.action === "captureTab") {
     chrome.tabs.captureVisibleTab(sender.tab?.windowId, { format: "png" }, (dataUrl) => {
       if (chrome.runtime.lastError || !dataUrl) {
@@ -81,6 +104,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
   if (message.action === "downloadMuxUrl") {
     downloadPreparedUrl(message, sender.tab?.id)
+      .then((downloadId) => sendResponse({ ok: true, downloadId }))
+      .catch((error) => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+  if (message.action === "downloadImageBlob") {
+    saveImageBlob(message, sender.tab?.id)
       .then((downloadId) => sendResponse({ ok: true, downloadId }))
       .catch((error) => sendResponse({ ok: false, error: error.message }));
     return true;
@@ -230,11 +259,9 @@ async function fetchMedia(url) {
   if (url.startsWith("blob:") || url.startsWith("data:")) {
     throw new Error("Page-local media cannot be fetched from the background.");
   }
-  const response = await fetch(url, {
-    credentials: "include",
-    redirect: "follow",
-    cache: "no-store",
-  });
+  // Reuse the referrer rewrite so hotlink-protected images (which answer a
+  // bare worker fetch with 403) can still be copied or cropped.
+  const response = await fetchWithReferer(url);
   if (!response.ok) throw new Error(`Fetch failed (${response.status}).`);
   const data = await response.arrayBuffer();
   const mimeType = response.headers.get("Content-Type") || "";
@@ -915,6 +942,33 @@ function downloadPreparedUrl({ url, filename, folder, saveAs }, tabId, offscreen
       },
     );
   });
+}
+
+/** Download an image that the content script re-encoded into the chosen format. */
+async function saveImageBlob({ dataUrl, mimeType, filename, folder, saveAs }, tabId) {
+  // Extension messages are JSON-serialized, so bytes travel as a data: URL
+  // rather than an ArrayBuffer (which a worker would receive as a plain object).
+  if (typeof dataUrl !== "string" || !/^data:image\/[a-z0-9.+-]+;base64,/i.test(dataUrl)) {
+    throw new TypeError("Image data must be an image data: URL.");
+  }
+  if (typeof filename !== "string" || !filename) {
+    throw new TypeError("Image filename must be a non-empty string.");
+  }
+  if (typeof mimeType !== "string" || !/^image\//i.test(mimeType)) {
+    throw new TypeError("Image MIME type is required.");
+  }
+  const response = await fetch(dataUrl);
+  if (!response.ok) throw new Error("Image data could not be decoded.");
+  const blob = await response.blob();
+  const { url, isObjectUrl } = await createDownloadableUrl(blob);
+  try {
+    const downloadId = await downloadPreparedUrl({ url, filename, folder, saveAs }, tabId);
+    if (isObjectUrl) activeBlobUrls.set(downloadId, { jobId: null, url, isObjectUrl });
+    return downloadId;
+  } catch (error) {
+    if (isObjectUrl) URL.revokeObjectURL(url);
+    throw error;
+  }
 }
 
 function getFilenameFromUrl(url, mediaType = "image") {

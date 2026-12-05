@@ -26,4 +26,5 @@ export const DEFAULT_SETTINGS = {
   minWidth: 150,
   useContextMenu: false,
   autoPictureInPicture: true,
+  blockPopups: true,
 };

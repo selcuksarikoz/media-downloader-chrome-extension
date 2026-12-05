@@ -22,6 +22,7 @@ export const CAPTURE_UNBLOCK_EVENT = "imd:capture-unblock";
 export const CAPTURE_FROM_MSE_EVENT = "imd:capture-from-mse";
 export const CAPTURE_FROM_MSE_RESULT_EVENT = "imd:capture-from-mse-result";
 export const AUTO_PIP_CONFIG_EVENT = "imd:auto-pip-config";
+export const POPUP_BLOCKER_CONFIG_EVENT = "imd:popup-blocker-config";
 export const INSTAGRAM_IMAGE_CANDIDATES_EVENT = "imd:instagram-image-candidates";
 export const INSTAGRAM_IMAGE_CANDIDATES_REQUEST_EVENT = "imd:request-instagram-image-candidates";
 export const INSTAGRAM_POST_IMAGE_REQUEST_EVENT = "imd:instagram-post-image-request";

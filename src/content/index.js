@@ -21,6 +21,7 @@ import "./action-visibility.js";
 import { initInstagramImageCandidates } from "./instagram-image-candidates.js";
 import { initInstagramPostImageUpgrade } from "./instagram-post-image.js";
 import { applyAutoPictureInPictureSetting, initAutoPictureInPicture } from "./auto-pip.js";
+import { applyPopupBlockerSetting } from "./popup-blocker.js";
 import "./blob-store.js";
 import "./blob-mux.js";
 import "./blob-status.js";
@@ -40,6 +41,7 @@ function init() {
       chrome.storage.sync.set({ downloadFolder: "" });
     }
     applyDomainAccess();
+    applyPopupBlockerSetting();
     initAutoPictureInPicture();
   });
 
@@ -61,6 +63,9 @@ function init() {
     }
     if (changes.autoPictureInPicture) {
       applyAutoPictureInPictureSetting();
+    }
+    if (changes.blockPopups) {
+      applyPopupBlockerSetting();
     }
   });
 }

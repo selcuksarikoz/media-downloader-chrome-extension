@@ -15,11 +15,11 @@
  * Everything else keeps using the direct URL download.
  */
 
+import { getDnr, withHeaderRule } from "./dnr-headers.js";
+
 const MAX_BLOB_DOWNLOAD_BYTES = 64 * 1024 * 1024;
 const BLOCKED_CONTENT_TYPE = /^(?:application\/(?:json|xml|xhtml\+xml)|text\/)/i;
 const MEDIA_CONTENT_TYPE = /^(?:image|video|audio)\//i;
-
-let nextRuleId = 100000;
 
 const PROBE_CACHE_TTL_MS = 60_000;
 const MAX_CACHED_PROBES = 100;
@@ -29,20 +29,6 @@ const probeCache = new Map();
 
 function isHttpUrl(url) {
   return typeof url === "string" && /^https?:\/\//i.test(url);
-}
-
-/**
- * `urlFilter` for one URL. `|` anchors a match, so a URL that itself contains
- * one cannot be anchored and falls back to a plain substring match.
- */
-function toUrlFilter(url) {
-  const escaped = url.replace(/\\/g, "\\\\");
-  return escaped.includes("|") ? escaped : `|${escaped}|`;
-}
-
-function getDnr() {
-  const dnr = globalThis.chrome?.declarativeNetRequest;
-  return typeof dnr?.updateDynamicRules === "function" ? dnr : null;
 }
 
 /** Whether the referrer-rewritten fetch fallback is available at all. */
@@ -55,17 +41,24 @@ function parseContentLength(header) {
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
+const BOT_HEADERS = ["Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest"];
+
+/** Strip the headers that make an extension/CDN fetch look nothing like a
+ *  browser image request. Some CDNs challenge requests carrying an extension
+ *  Origin or missing Sec-Fetch hints. */
+function strippedBotHeaders() {
+  return BOT_HEADERS.map((header) => ({ header, operation: "remove" }));
+}
+
 /** Perform the actual network probe, or return null when the outcome is unknown. */
 async function probeNetwork(url) {
   // A `chrome.downloads` request carries no Origin, Referer or Sec-Fetch-*
   // headers, while a worker fetch always does and may be let through. Strip
   // them so the probe sees what the real download would get.
-  const stripped = ["Origin", "Referer", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest"].map(
-    (header) => ({ header, operation: "remove" }),
-  );
+  const stripped = [{ header: "Referer", operation: "remove" }, ...strippedBotHeaders()];
   let response;
   try {
-    response = await withHeaderRule(url, stripped, () =>
+    response = await withHeaderRule({ url, requestHeaders: stripped }, () =>
       fetch(url, { method: "HEAD", cache: "no-store", redirect: "follow" }),
     );
   } catch {
@@ -110,68 +103,44 @@ export async function probeHotlinkProtection(url) {
   return pending;
 }
 
-async function updateRule(id, rule) {
-  const dnr = getDnr();
-  if (!dnr) throw new Error("Header rewriting is unavailable.");
-  if (rule) {
-    await dnr.updateDynamicRules({ removeRuleIds: [id], addRules: [rule] });
-    return;
-  }
-  await dnr.updateDynamicRules({ removeRuleIds: [id] });
-}
-
 /**
- * Run `task` while a header rewrite applies to requests for exactly `url`,
- * then always remove the rule again.
+ * Fetch a URL as the browser itself would: a `Referer` pointing at the CDN's
+ * own origin and no extension Origin/Sec-Fetch headers. Shared by the download
+ * fallback and by image copy/crop, which otherwise get a 403 on hotlinked
+ * media even though the page displays it fine.
  */
-async function withHeaderRule(url, requestHeaders, task) {
-  const id = nextRuleId++;
-  await updateRule(id, {
-    id,
-    priority: 1,
-    action: { type: "modifyHeaders", requestHeaders },
-    condition: {
-      urlFilter: toUrlFilter(url),
-      resourceTypes: ["xmlhttprequest"],
-    },
-  });
-  try {
-    return await task();
-  } finally {
-    await updateRule(id, null).catch(() => {});
-  }
-}
-
-/**
- * Fetch the media with a `Referer` pointing at its own origin, which is what
- * the browser itself sends for a cross-origin image request under
- * `strict-origin-when-cross-origin`.
- */
-export async function fetchMediaWithReferrer(url) {
-  if (!getDnr()) throw new Error("Header rewriting is unavailable.");
+export async function fetchWithReferer(url, init) {
   let referrer;
   try {
     referrer = `${new URL(url).origin}/`;
   } catch {
     throw new TypeError("Media URL must be an absolute http(s) URL.");
   }
-  const referer = [{ header: "Referer", operation: "set", value: referrer }];
-  return withHeaderRule(url, referer, async () => {
-    const response = await fetch(url, {
+  const requestHeaders = [
+    ...strippedBotHeaders(),
+    { header: "Referer", operation: "set", value: referrer },
+  ];
+  return withHeaderRule({ url, requestHeaders }, () =>
+    fetch(url, {
       credentials: "include",
       redirect: "follow",
       cache: "no-store",
-    });
-    if (!response.ok) {
-      throw new Error(`Fetch failed (${response.status}).`);
-    }
-    const contentType = response.headers.get("Content-Type") || "";
-    if (BLOCKED_CONTENT_TYPE.test(contentType)) {
-      throw new Error("The server rejected the download (hotlink protection).");
-    }
-    if (contentType && !MEDIA_CONTENT_TYPE.test(contentType)) {
-      throw new Error(`Unexpected media type (${contentType}).`);
-    }
-    return await response.blob();
-  });
+      ...init,
+    }),
+  );
+}
+
+export async function fetchMediaWithReferrer(url) {
+  const response = await fetchWithReferer(url);
+  if (!response.ok) {
+    throw new Error(`Fetch failed (${response.status}).`);
+  }
+  const contentType = response.headers.get("Content-Type") || "";
+  if (BLOCKED_CONTENT_TYPE.test(contentType)) {
+    throw new Error("The server rejected the download (hotlink protection).");
+  }
+  if (contentType && !MEDIA_CONTENT_TYPE.test(contentType)) {
+    throw new Error(`Unexpected media type (${contentType}).`);
+  }
+  return response.blob();
 }

@@ -1,8 +1,10 @@
 import { initAutoPipBridge } from "./src/bridge/auto-pip.js";
+import { initPopupBlockerBridge } from "./src/bridge/popup-blocker.js";
 import { initInstagramImageCandidateBridge } from "./src/bridge/instagram-image-candidates.js";
 import { initInstagramPostImageBridge } from "./src/bridge/instagram-post-image.js";
 
 initAutoPipBridge();
+initPopupBlockerBridge();
 initInstagramImageCandidateBridge();
 initInstagramPostImageBridge();
 

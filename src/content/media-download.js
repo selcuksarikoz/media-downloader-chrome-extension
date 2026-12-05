@@ -9,11 +9,19 @@ import {
 } from "./state.js";
 import {
   getSuggestedVideoName,
+  getFrameCaptureFormat,
   isTelegramProgressiveUrl,
   isInstagramDirectVideoUrl,
   isInstagramPage,
 } from "./utils.js";
+import { fetchImageBlob } from "./media-fetch.js";
+import {
+  convertImageBlobToFormat,
+  getImageDownloadFilename,
+  shouldConvertImage,
+} from "./image-format.js";
 import { BLOB_DOWNLOAD_EVENT, PAGE_MEDIA_DOWNLOAD_EVENT } from "./constants.js";
+import { readBlobAsDataUrl } from "../shared/utils.js";
 import { sendBlobStoreMessage } from "./blob-store.js";
 import { showToast } from "./toast.js";
 import { refreshMediaActionState } from "./action-ui.js";
@@ -58,6 +66,19 @@ export async function downloadMedia(media, preferredUrl) {
     releasePendingAction();
     showToast("Media source is not available.");
     return;
+  }
+
+  if (media.tagName === "IMG") {
+    let converted = false;
+    try {
+      converted = await downloadImageInChosenFormat(src);
+    } catch (error) {
+      console.warn("[Media Downloader] Format conversion skipped:", error);
+    }
+    if (converted) {
+      showToast("Image download started.");
+      return;
+    }
   }
 
   if (media.tagName === "VIDEO" && src.startsWith("blob:")) {
@@ -121,6 +142,51 @@ export async function downloadMedia(media, preferredUrl) {
   }
   if (response.anchor) await saveThroughAnchor(response.anchor);
   showToast(media.tagName === "VIDEO" ? "Video download started." : "Image download started.");
+}
+
+/**
+ * Download an image already encoded in the format chosen for captures.
+ * Returns false so the caller can fall back to the plain URL download when the
+ * bytes cannot be fetched or safely re-encoded.
+ */
+async function downloadImageInChosenFormat(url) {
+  const format = getFrameCaptureFormat(settings.captureType);
+  const blob = await fetchImageBlob(url);
+  if (!blob?.size || !shouldConvertImage(blob, format, url)) return false;
+  const encoded = await convertImageBlobToFormat(blob, format);
+  await saveConvertedImage({
+    dataUrl: await readBlobAsDataUrl(encoded),
+    mimeType: format.mimeType,
+    filename: getImageDownloadFilename(url, format.extension),
+  });
+  return true;
+}
+
+/** Hand converted image bytes to the worker's normal download pipeline. */
+function saveConvertedImage({ dataUrl, mimeType, filename }) {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage(
+      {
+        action: "downloadImageBlob",
+        dataUrl,
+        mimeType,
+        filename,
+        folder: settings.downloadFolder,
+        saveAs: settings.showSaveAs,
+      },
+      (response) => {
+        if (chrome.runtime.lastError) {
+          reject(new Error(chrome.runtime.lastError.message));
+          return;
+        }
+        if (!response?.ok) {
+          reject(new Error(response?.error || "Download failed."));
+          return;
+        }
+        resolve(response);
+      },
+    );
+  });
 }
 
 /** Save bytes the worker fetched with the browser's own download flow. */
