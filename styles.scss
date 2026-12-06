@@ -292,7 +292,9 @@ body.options-page {
 }
 
 .imd-size-label {
-  position: fixed;
+  // Absolute on <body> in document coordinates: the badge scrolls natively
+  // with the page instead of lagging a frame behind a fixed element.
+  position: absolute;
   z-index: $imd-z-action;
   display: flex;
   align-items: center;
@@ -309,6 +311,12 @@ body.options-page {
   white-space: nowrap;
   user-select: none;
   pointer-events: none;
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+
+  &.imd-size-hover {
+    opacity: 1;
+  }
 
   &[hidden] {
     display: none;
@@ -317,6 +325,7 @@ body.options-page {
 
 // The lightbox sits above the page; keep its badge above the overlay too.
 .imd-size-label.imd-lightbox-size {
+  position: fixed;
   z-index: $imd-z-menu + 1;
 }
 

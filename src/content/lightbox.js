@@ -6,7 +6,7 @@ import { resolveHighestResolutionImageUrl } from "./image-resolution.js";
 import { createLightboxCropController } from "./crop-overlay.js";
 import { repositionOpenControls } from "./action-visibility.js";
 import { copyImageToClipboard } from "./clipboard.js";
-import { createSizeBadge, positionSizeBadge } from "./size-badge.js";
+import { createSizeBadge, positionSizeBadge, setSizeBadgeHover } from "./size-badge.js";
 
 /**
  * Open a full-size lightbox overlay for an image (or a captured video frame).
@@ -99,6 +99,8 @@ export async function openLightbox(media, url, downloadUrl, options = {}) {
     const infoEl = createSizeBadge("", "imd-lightbox-size");
     infoEl.hidden = true;
     const positionInfoBadge = () => positionSizeBadge(infoEl, img.getBoundingClientRect());
+    img.addEventListener("mouseenter", () => setSizeBadgeHover(infoEl, true));
+    img.addEventListener("mouseleave", () => setSizeBadgeHover(infoEl, false));
     const infoObserver = new ResizeObserver(positionInfoBadge);
     infoObserver.observe(img);
     let infoText = "";

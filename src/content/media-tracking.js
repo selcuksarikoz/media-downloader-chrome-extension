@@ -21,10 +21,7 @@ import {
   setButtonLabel,
 } from "./action-ui.js";
 import { computeActionGroupPosition } from "./action-position.js";
-import {
-  getMediaHoverTargets,
-  isMediaActuallyVisible,
-} from "./action-visibility.js";
+import { getMediaHoverTargets, isMediaActuallyVisible } from "./action-visibility.js";
 import {
   isInstagramVideoPlayerMedia,
   syncInstagramNativeVideoControls,
@@ -40,7 +37,106 @@ import { captureVideoFrame } from "./capture-core.js";
 import { copyImageToClipboard, copyVideoFrameToClipboard } from "./clipboard.js";
 import { openLightbox } from "./lightbox.js";
 import { showToast } from "./toast.js";
-import { createSizeBadge, formatImageSize, positionSizeBadge, showSizeBadge, hideSizeBadge } from "./size-badge.js";
+import {
+  createSizeBadge,
+  formatImageSize,
+  positionSizeBadge,
+  showSizeBadge,
+  hideSizeBadge,
+  setSizeBadgeHover,
+  isMediaInViewportLayer,
+} from "./size-badge.js";
+
+const DIALOG_SELECTOR = 'dialog[open], [role="dialog"], [aria-modal="true"]';
+
+/** Images can be stacked in carousels/modals; only the presented one gets a badge. */
+function isMediaInDialog(media) {
+  return Boolean(media.closest(DIALOG_SELECTOR));
+}
+
+/** Intersection of the media rect with the viewport, or null when off-screen. */
+function getVisibleMediaBounds(media) {
+  const rect = media.getBoundingClientRect();
+  const left = Math.max(rect.left, 0);
+  const top = Math.max(rect.top, 0);
+  const right = Math.min(rect.right, window.innerWidth);
+  const bottom = Math.min(rect.bottom, window.innerHeight);
+  if (right - left < 1 || bottom - top < 1) return null;
+  return { rect, left, top, right, bottom };
+}
+
+/** True when this media, not another image, is the topmost media at its center. */
+function isTopmostMediaInBounds(media, bounds) {
+  const x = (bounds.left + bounds.right) / 2;
+  const y = (bounds.top + bounds.bottom) / 2;
+  const stack = document.elementsFromPoint(x, y);
+  for (const element of stack) {
+    if (element.tagName === "IMG" || element.tagName === "VIDEO") {
+      return element === media;
+    }
+  }
+  return false;
+}
+
+function updateSizeBadge(media, { refresh = false } = {}) {
+  const badge = media._imdSizeLabel;
+  if (!badge) return;
+  if (!media.isConnected || !visibleMedia.has(media) || !isMediaActuallyVisible(media)) {
+    hideSizeBadge(badge);
+    return;
+  }
+
+  const inDialog = isMediaInDialog(media);
+  const bounds = getVisibleMediaBounds(media);
+  // Carousel slides and covered images share the viewport with the active one;
+  // hide their badges so only the presented image shows its size.
+  if (!bounds || ((inDialog || refresh) && !isTopmostMediaInBounds(media, bounds))) {
+    hideSizeBadge(badge);
+    return;
+  }
+
+  if (refresh || media._imdSizeBadgeAbsolute === undefined) {
+    media._imdSizeBadgeAbsolute = !isMediaInViewportLayer(media);
+  }
+  const absolute = media._imdSizeBadgeAbsolute;
+  badge.style.position = absolute ? "absolute" : "fixed";
+  positionSizeBadge(badge, bounds.rect, media, { absolute, refresh });
+  showSizeBadge(badge);
+}
+
+let sizeBadgeFrame = null;
+let sizeBadgeRefreshPending = false;
+let sizeBadgeDialogTimer = null;
+
+function scheduleSizeBadgeReconcile(refresh = false) {
+  sizeBadgeRefreshPending = sizeBadgeRefreshPending || refresh;
+  if (sizeBadgeFrame !== null) return;
+  sizeBadgeFrame = requestAnimationFrame(() => {
+    sizeBadgeFrame = null;
+    const refreshNow = sizeBadgeRefreshPending;
+    sizeBadgeRefreshPending = false;
+    trackedMedia.forEach((type, media) => {
+      if (type !== "image" || !media._imdSizeLabel) return;
+      updateSizeBadge(media, { refresh: refreshNow });
+    });
+  });
+}
+
+/**
+ * Instagram fades a post modal in. The image is still `opacity: 0` when the
+ * first intersection callback runs, so retry once the open animation settles.
+ */
+function scheduleDialogBadgeReconcile() {
+  scheduleSizeBadgeReconcile(true);
+  if (sizeBadgeDialogTimer !== null) clearTimeout(sizeBadgeDialogTimer);
+  sizeBadgeDialogTimer = setTimeout(() => {
+    sizeBadgeDialogTimer = null;
+    scheduleSizeBadgeReconcile(true);
+  }, 350);
+}
+
+window.addEventListener("scroll", () => scheduleSizeBadgeReconcile(), true);
+window.addEventListener("resize", () => scheduleSizeBadgeReconcile(true));
 
 export const mediaIntersectionObserver = new IntersectionObserver(
   (entries) => {
@@ -49,10 +145,7 @@ export const mediaIntersectionObserver = new IntersectionObserver(
       if (entry.isIntersecting && entry.intersectionRatio > 0) {
         visibleMedia.add(media);
         processMedia(media);
-        if (media._imdSizeLabel && isMediaActuallyVisible(media)) {
-          showSizeBadge(media._imdSizeLabel);
-          positionSizeBadge(media._imdSizeLabel, media.getBoundingClientRect());
-        }
+        updateSizeBadge(media, { refresh: true });
         return;
       }
       visibleMedia.delete(media);
@@ -88,12 +181,7 @@ export const mediaResizeObserver = new ResizeObserver((entries) => {
       group.style.top = `${top}px`;
       group.style.left = `${left}px`;
     }
-    if (target._imdSizeLabel && visibleMedia.has(target) && isMediaActuallyVisible(target)) {
-      positionSizeBadge(target._imdSizeLabel, target.getBoundingClientRect());
-      showSizeBadge(target._imdSizeLabel);
-    } else if (target._imdSizeLabel) {
-      hideSizeBadge(target._imdSizeLabel);
-    }
+    if (target._imdSizeLabel) updateSizeBadge(target, { refresh: true });
   });
 });
 
@@ -162,25 +250,37 @@ export function processMedia(media) {
     const w = media.naturalWidth || 0;
     const h = media.naturalHeight || 0;
     if (w && h) {
-      // Size is always visible at the image's bottom-left; no hover needed.
+      // Persistent size badge at the image's bottom-left, dimmed until hover.
       const sizeLabel = createSizeBadge(formatImageSize(w, h));
       document.body.appendChild(sizeLabel);
       media._imdSizeLabel = sizeLabel;
 
-      const position = () => positionSizeBadge(sizeLabel, media.getBoundingClientRect());
-      position();
-      window.addEventListener("scroll", position, true);
-      window.addEventListener("resize", position);
+      // Dim the badge at rest and reveal it while the media is hovered.
+      const badgeHoverTargets = getMediaHoverTargets(media);
+      const updateBadgeHover = () => {
+        setSizeBadgeHover(
+          sizeLabel,
+          badgeHoverTargets.some((target) => target.matches(":hover")),
+        );
+      };
+      badgeHoverTargets.forEach((target) => {
+        target.addEventListener("mouseenter", updateBadgeHover);
+        target.addEventListener("mouseleave", updateBadgeHover);
+      });
+
       media._imdSizeLabelCleanup = () => {
-        window.removeEventListener("scroll", position, true);
-        window.removeEventListener("resize", position);
+        badgeHoverTargets.forEach((target) => {
+          target.removeEventListener("mouseenter", updateBadgeHover);
+          target.removeEventListener("mouseleave", updateBadgeHover);
+        });
         sizeLabel.remove();
       };
 
-      // Initially hide; IntersectionObserver will show when visible
+      // The intersection/scroll reconciliation decides whether this specific
+      // image is presented and shows the badge.
       hideSizeBadge(sizeLabel);
-      if (visibleMedia.has(media) && isMediaActuallyVisible(media)) {
-        showSizeBadge(sizeLabel);
+      if (visibleMedia.has(media)) {
+        updateSizeBadge(media, { refresh: true });
       }
     }
   }
@@ -353,6 +453,7 @@ export function cleanupMedia(media) {
   delete media.dataset.imdProcessed;
   delete media.dataset.imdWaiting;
   delete media.dataset.imdMediaType;
+  delete media._imdSizeBadgeAbsolute;
 }
 
 export function trackMedia(media) {
@@ -384,15 +485,21 @@ export function startObserver() {
   if (mediaMutationObserver) return;
   const observer = new MutationObserver((mutations) => {
     const removedMedia = new Set();
+    let dialogChanged = false;
     mutations.forEach((mutation) => {
       mutation.addedNodes.forEach((node) => {
-        if (node.nodeType === 1) {
-          if (node.matches("img, video")) trackMedia(node);
-          else node.querySelectorAll("img, video").forEach(trackMedia);
+        if (node.nodeType !== 1) return;
+        if (node.matches(DIALOG_SELECTOR) || node.querySelector(DIALOG_SELECTOR)) {
+          dialogChanged = true;
         }
+        if (node.matches("img, video")) trackMedia(node);
+        else node.querySelectorAll("img, video").forEach(trackMedia);
       });
       mutation.removedNodes.forEach((node) => {
         if (node.nodeType !== 1) return;
+        if (node.matches(DIALOG_SELECTOR) || node.querySelector(DIALOG_SELECTOR)) {
+          dialogChanged = true;
+        }
         if (node.matches("img, video")) removedMedia.add(node);
         node.querySelectorAll("img, video").forEach((m) => removedMedia.add(m));
       });
@@ -401,6 +508,9 @@ export function startObserver() {
       removedMedia.forEach((media) => {
         if (!media.isConnected) cleanupMedia(media);
       });
+      // A modal opening can move an already-processed image into a new
+      // stacking/positioning context; refresh the cached badge placement.
+      if (dialogChanged) scheduleDialogBadgeReconcile();
     });
   });
   observer.observe(document.body, { childList: true, subtree: true });
