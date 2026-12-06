@@ -373,6 +373,101 @@ body.options-page {
     color: $imd-text-muted;
   }
 
+  &-steps {
+    display: grid;
+    gap: 2px;
+    max-height: 132px;
+    margin: 0 0 10px;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+    scrollbar-width: thin;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  &-step {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    gap: 7px;
+    align-items: start;
+    padding: 2px 4px;
+    border-radius: $imd-radius-small;
+    font-size: 12px;
+    line-height: 1.35;
+
+    &-indicator {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 14px;
+      height: 14px;
+      margin-top: 1px;
+      border: 1px solid $imd-border;
+      border-radius: 50%;
+      color: transparent;
+      font-size: 9px;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    &-label {
+      min-width: 0;
+      overflow-wrap: anywhere;
+      color: $imd-text-muted;
+    }
+
+    &-percent {
+      min-width: 32px;
+      color: $imd-text-muted;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    &[data-state="active"] {
+      background: rgba($imd-accent, 0.08);
+
+      .imd-download-step-indicator {
+        border-color: $imd-accent;
+        color: $imd-accent;
+      }
+
+      .imd-download-step-label {
+        color: $imd-text;
+        font-weight: 600;
+      }
+
+      .imd-download-step-percent {
+        color: $imd-text;
+      }
+    }
+
+    &[data-state="done"] .imd-download-step-indicator {
+      border-color: $imd-accent;
+      background: $imd-accent;
+      color: #fff;
+    }
+
+    &[data-state="failed"] {
+      background: rgba($imd-accent-error, 0.08);
+
+      .imd-download-step-indicator {
+        border-color: $imd-accent-error;
+        background: $imd-accent-error;
+        color: #fff;
+      }
+
+      .imd-download-step-label,
+      .imd-download-step-percent {
+        color: $imd-accent-error;
+      }
+    }
+  }
+
   &-progress {
     height: 7px;
     overflow: hidden;
@@ -629,7 +724,9 @@ body.options-page {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  z-index: $imd-z-menu;
+  // Keep the lightbox controls clickable above any toast.
+  pointer-events: auto;
+  z-index: $imd-z-menu + 1;
 }
 
 .imd-lightbox-actions-row {
@@ -664,6 +761,11 @@ body.options-page {
 .imd-toast.imd-toast-show {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+
+// Keep a toast clear of the 40px lightbox action row at bottom: 20px.
+.imd-toast.imd-toast-lightbox {
+  bottom: calc(20px + 40px + 16px);
 }
 
 // ---------------------------------------------------------------------------
@@ -725,6 +827,48 @@ body.options-page {
 
     .imd-download-message {
       color: $imd-text-muted;
+    }
+
+    .imd-download-step {
+      &-label,
+      &-percent {
+        color: $imd-text-muted;
+      }
+
+      &[data-state="active"] {
+        background: rgba($imd-accent, 0.14);
+
+        .imd-download-step-indicator {
+          border-color: $imd-accent;
+          color: $imd-accent;
+        }
+
+        .imd-download-step-label,
+        .imd-download-step-percent {
+          color: $imd-text;
+        }
+      }
+
+      &[data-state="done"] .imd-download-step-indicator {
+        border-color: $imd-accent;
+        background: $imd-accent;
+        color: $imd-panel-bg;
+      }
+
+      &[data-state="failed"] {
+        background: rgba($imd-accent-error, 0.12);
+
+        .imd-download-step-indicator {
+          border-color: $imd-accent-error;
+          background: $imd-accent-error;
+          color: $imd-panel-bg;
+        }
+
+        .imd-download-step-label,
+        .imd-download-step-percent {
+          color: $imd-accent-error;
+        }
+      }
     }
 
     .imd-download-progress {

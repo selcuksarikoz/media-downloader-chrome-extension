@@ -1,4 +1,4 @@
-import { toastEl, toastTimer, setToastEl, setToastTimer } from "./state.js";
+import { lightboxOpen, toastEl, toastTimer, setToastEl, setToastTimer } from "./state.js";
 
 export function showToast(message) {
   let el = toastEl;
@@ -11,6 +11,8 @@ export function showToast(message) {
     setToastEl(el);
   }
   el.textContent = message;
+  // Clear the lightbox action row (bottom: 20px, 40px tall) while it is open.
+  el.classList.toggle("imd-toast-lightbox", Boolean(lightboxOpen));
   el.classList.add("imd-toast-show");
   clearTimeout(timer);
   setToastTimer(

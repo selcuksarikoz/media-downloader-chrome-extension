@@ -68,6 +68,8 @@ export let contextMenuMedia = null;
 
 export let blobDownloadStack = null;
 export const blobDownloadPanels = new Map();
+export const blobDownloadStepLists = new WeakMap();
+export const directDownloadPanels = new WeakSet();
 
 export function setSettings(newSettings) {
   settings = newSettings;

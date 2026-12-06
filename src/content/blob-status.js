@@ -16,6 +16,8 @@ import {
   finalizingBlobJobIds,
   blobDownloadStack,
   blobDownloadPanels,
+  blobDownloadStepLists,
+  directDownloadPanels,
   blobDownloadRequests,
   setBlobDownloadStack,
 } from "./state.js";
@@ -25,6 +27,20 @@ import { showToast } from "./toast.js";
 import { TRIM_ICON, STOP_ICON } from "./constants.js";
 import { refreshMediaActionState } from "./action-ui.js";
 import { setDownloadButtonsBusy } from "./blob-button-state.js";
+import { createDownloadStepList } from "./download-steps.js";
+
+if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message?.action !== "directDownloadStatus" || !message.videoId) return;
+    // A removed video must not strand an already visible panel, but unrelated
+    // frames must not create one from another frame's download.
+    if (!capturedVideos.has(message.videoId) && !blobDownloadPanels.has(message.videoId)) return;
+    if (!["progress", "complete", "error"].includes(message.status)) return;
+    updateBlobDownloadPanel(message.videoId, message.status, message.message, message.progress, {
+      direct: true,
+    });
+  });
+}
 
 window.addEventListener(BLOB_STATUS_EVENT, (event) => {
   const { videoId, status, message, progress } = event.detail || {};
@@ -169,7 +185,7 @@ export function downloadBlobFile(blob, filename, folder, saveAs) {
   }
 }
 
-function updateBlobDownloadPanel(videoId, status, message, progress) {
+function updateBlobDownloadPanel(videoId, status, message, progress, { direct = false } = {}) {
   if (!blobDownloadStack) setBlobDownloadStack(createBlobDownloadStack());
   if (!blobDownloadStack.isConnected) {
     document.body.appendChild(blobDownloadStack);
@@ -183,7 +199,13 @@ function updateBlobDownloadPanel(videoId, status, message, progress) {
   const isTrimJob = blobJobIntent.get(videoId) === "trim";
   const isActive = ACTIVE_DOWNLOAD_STATES.has(status);
   const wasActive = panel.dataset.active === "true";
-  if (isActive && !wasActive) panel.dataset.maxProgress = "0";
+  const stepList = blobDownloadStepLists.get(panel);
+  if (isActive && !wasActive) {
+    panel.dataset.maxProgress = "0";
+    stepList?.reset();
+    directDownloadPanels.delete(panel);
+  }
+  if (direct) directDownloadPanels.add(panel);
   panel.dataset.active = isActive ? "true" : "false";
 
   const rawPercent = Number.isFinite(progress)
@@ -198,11 +220,27 @@ function updateBlobDownloadPanel(videoId, status, message, progress) {
       : Math.max(Number.isFinite(previousPercent) ? previousPercent : 0, rawPercent);
   if (percent !== null) panel.dataset.maxProgress = String(percent);
 
+  const panelMessage = message || "Preparing video download\u2026";
   panel.querySelector(".imd-download-title").textContent = isTrimJob
     ? "Trim video"
     : "Video download";
-  panel.querySelector(".imd-download-message").textContent =
-    message || "Preparing video download\u2026";
+  panel.querySelector(".imd-download-message").textContent = panelMessage;
+  if (direct && (status === "complete" || status === "error")) {
+    // chrome.downloads may finish before the first progress poll. Keep the
+    // download step visible so direct downloads still show an ordered trail.
+    stepList?.update({
+      status: "progress",
+      message: "Downloading video\u2026",
+      percent: status === "complete" ? 100 : null,
+      isTrimJob,
+    });
+  }
+  stepList?.update({
+    status,
+    message: panelMessage,
+    percent,
+    isTrimJob,
+  });
   const fill = panel.querySelector(".imd-download-progress-fill");
   fill.style.width = `${percent ?? (isActive ? 15 : 100)}%`;
   fill.classList.toggle("imd-indeterminate", percent === null && isActive);
@@ -216,7 +254,7 @@ function updateBlobDownloadPanel(videoId, status, message, progress) {
     (isTrimJob || canSaveCollectedDownload) &&
     !finalizingBlobJobIds.has(videoId)
   );
-  panel.querySelector(".imd-cancel-download").hidden = !isActive;
+  panel.querySelector(".imd-cancel-download").hidden = !isActive || directDownloadPanels.has(panel);
 
   if (typeof blobDownloadStack.showPopover === "function") {
     if (!blobDownloadStack.matches(":popover-open")) {
@@ -267,6 +305,9 @@ function createBlobDownloadPanel(videoId) {
         <button type="button" class="imd-cancel-download">Cancel</button>
       </div>
     </div>`;
+  const stepList = createDownloadStepList();
+  panel.insertBefore(stepList.element, panel.querySelector(".imd-download-progress"));
+  blobDownloadStepLists.set(panel, stepList);
   panel.querySelector(".imd-save-download").addEventListener("click", () => {
     finalizingBlobJobIds.add(videoId);
     const video = capturedVideos.get(videoId);
