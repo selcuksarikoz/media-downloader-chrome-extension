@@ -21,6 +21,7 @@ import { refreshMediaActionState } from "./action-ui.js";
 import { resolveHighestResolutionImageUrl } from "./image-resolution.js";
 import { resolveHighestResolutionVideoUrl } from "./video-resolution.js";
 import { captureVideoFrame } from "./capture-core.js";
+import { triggerAnchorDownload } from "../shared/anchor-download.js";
 
 /** Download the highest resolution version of an image or video. */
 export async function downloadMedia(media, preferredUrl) {
@@ -127,13 +128,7 @@ export async function downloadMedia(media, preferredUrl) {
 /** Save bytes the worker fetched with the browser's own download flow. */
 async function saveThroughAnchor({ href, filename }) {
   const blobUrl = URL.createObjectURL(await (await fetch(href)).blob());
-  const anchor = document.createElement("a");
-  anchor.href = blobUrl;
-  anchor.download = filename;
-  anchor.style.display = "none";
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
+  triggerAnchorDownload(blobUrl, filename);
   setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
 }
 

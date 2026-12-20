@@ -711,7 +711,7 @@ async function downloadBlobMedia(url, filename, saveAs, tabId, videoId) {
   const probe = await probeHotlinkProtection(url);
   if (!probe.blocked || !probe.fetchable) return null;
   const blob = await fetchMediaWithReferrer(url);
-  if (saveAs === true && tabId !== undefined) {
+  if (saveAs === true) {
     const { url: dataUrl } = await blobToDataUrl(blob);
     return { anchor: { href: dataUrl, filename } };
   }

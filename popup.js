@@ -1,3 +1,7 @@
+import { DEFAULT_SETTINGS } from "./src/shared/settings.js";
+import { buildDirectVideoItems } from "./src/shared/direct-media.js";
+import { triggerAnchorDownload } from "./src/shared/anchor-download.js";
+
 const listEl = document.getElementById("media-list");
 const emptyEl = document.getElementById("empty");
 const noticeEl = document.getElementById("notice");
@@ -8,11 +12,15 @@ const downloadAllBtn = document.getElementById("download-all");
 const clearBtn = document.getElementById("clear");
 
 let activeTabId;
+let activeTabTitle = "";
 let activeFrameIds = [0];
+let settings = { ...DEFAULT_SETTINGS };
 let mediaItems = [];
+let directMediaItems = [];
 const itemStates = new Map();
 const itemProgress = new Map();
 const reportedVideoIds = new Set();
+const trackedDirectDownloads = new Map();
 let refreshInFlight = false;
 let refreshTimer;
 let lastMediaHash = "";
@@ -22,13 +30,39 @@ init();
 async function init() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   activeTabId = tab?.id;
+  activeTabTitle = tab?.title || "";
   if (!activeTabId) {
     showUnavailable("No active tab was found.");
     return;
   }
+  try {
+    settings = { ...DEFAULT_SETTINGS, ...(await chrome.storage.sync.get(DEFAULT_SETTINGS)) };
+  } catch {}
   activeFrameIds = await discoverFrameIds();
   await loadMedia("getPopupMedia");
   refreshTimer = setInterval(refreshMedia, 2000);
+}
+
+async function collectDirectMediaFrames() {
+  if (!activeTabId || typeof chrome.webNavigation?.getAllFrames !== "function") return [];
+  try {
+    const frames = await chrome.webNavigation.getAllFrames({ tabId: activeTabId });
+    return buildDirectVideoItems(frames || [], activeTabTitle);
+  } catch {
+    return [];
+  }
+}
+
+function sendRuntimeMessage(message) {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage(message, (response) => {
+      if (chrome.runtime.lastError) {
+        reject(new Error(chrome.runtime.lastError.message));
+        return;
+      }
+      resolve(response);
+    });
+  });
 }
 
 async function discoverFrameIds() {
@@ -86,9 +120,18 @@ async function loadMedia(action) {
   setBusy(true);
   hideNotice();
   try {
-    mediaItems = await collectFrameMedia(action);
+    let frameItems = [];
+    let frameError = null;
+    try {
+      frameItems = await collectFrameMedia(action);
+    } catch (error) {
+      frameError = error;
+    }
+    directMediaItems = frameItems.length ? [] : await collectDirectMediaFrames();
+    mediaItems = frameItems.length ? frameItems : directMediaItems;
     syncStatuses(mediaItems);
     render();
+    if (!mediaItems.length && frameError) showUnavailable(frameError.message);
   } catch (error) {
     showUnavailable(error.message);
   } finally {
@@ -100,7 +143,8 @@ async function refreshMedia() {
   if (refreshInFlight || !activeTabId) return;
   refreshInFlight = true;
   try {
-    const newItems = await collectFrameMedia("getPopupMedia");
+    const frameItems = await collectFrameMedia("getPopupMedia");
+    const newItems = frameItems.length ? frameItems : directMediaItems;
     syncStatuses(newItems);
     
     // Only re-render if the media list actually changed
@@ -147,38 +191,22 @@ function createMediaCard(item) {
   article.dataset.videoId = item.id;
   if (isInstagram) article.classList.add("instagram-video");
 
-  // Thumbnail
-  const thumb = document.createElement("div");
-  thumb.className = "thumbnail";
-  if (item.playing) {
-    const playingDot = document.createElement("div");
-    playingDot.className = "playing-indicator";
-    thumb.appendChild(playingDot);
-  }
-  if (item.poster) {
-    const image = document.createElement("img");
-    image.src = item.poster;
-    image.alt = "";
-    image.loading = "lazy";
-    image.decoding = "async";
-    thumb.appendChild(image);
-  } else {
-    thumb.innerHTML = '<span class="play-mark" aria-hidden="true"></span>';
-  }
+  // Body
+  const body = document.createElement("div");
+  body.className = "media-body";
+
+  const head = document.createElement("div");
+  head.className = "media-head";
+
+  const title = document.createElement("h2");
+  title.textContent = item.title || `Video ${item.id.slice(0, 8)}`;
 
   // Source badge
   const sourceBadge = document.createElement("span");
   sourceBadge.className = `source-badge${isInstagram ? " instagram" : isBlob ? " blob" : ""}`;
   sourceBadge.textContent = isInstagram ? "Instagram" : isBlob ? "Blob" : "Video";
-  thumb.appendChild(sourceBadge);
+  head.append(title, sourceBadge);
 
-  // Body
-  const body = document.createElement("div");
-  body.className = "media-body";
-  
-  const title = document.createElement("h2");
-  title.textContent = item.title || `Video ${item.id.slice(0, 8)}`;
-  
   const page = document.createElement("p");
   page.className = "page-title";
   page.textContent = item.pageTitle || document.title || "Unknown page";
@@ -187,28 +215,34 @@ function createMediaCard(item) {
   facts.className = "facts";
 
   const factParts = [];
-  
-  // Duration
-  if (item.duration && item.duration > 0) {
-    factParts.push(`<span class="fact-badge">${formatDuration(item.duration)}</span>`);
-  } else {
-    factParts.push(`<span class="fact-badge">Live</span>`);
-  }
 
-  // Resolution
-  if (item.width && item.height) {
-    factParts.push(`<span class="fact-badge quality">${item.width}×${item.height}</span>`);
-  } else if (item.isAdaptive) {
-    factParts.push(`<span class="fact-badge quality">Adaptive</span>`);
+  if (item.direct) {
+    factParts.push(`<span class="fact-badge quality">Video file</span>`);
+  } else {
+    // Duration
+    if (item.duration && item.duration > 0) {
+      factParts.push(`<span class="fact-badge">${formatDuration(item.duration)}</span>`);
+    } else {
+      factParts.push(`<span class="fact-badge">Live</span>`);
+    }
+
+    // Resolution
+    if (item.width && item.height) {
+      factParts.push(`<span class="fact-badge quality">${item.width}×${item.height}</span>`);
+    } else if (item.isAdaptive) {
+      factParts.push(`<span class="fact-badge quality">Adaptive</span>`);
+    }
   }
 
   // Source label
   if (item.sourceLabel) {
-    factParts.push(`<span class="fact-badge${isInstagram ? " instagram" : ""}">${item.sourceLabel}</span>`);
+    factParts.push(
+      `<span class="fact-badge${isInstagram ? " instagram" : ""}">${item.sourceLabel}</span>`,
+    );
   }
 
   facts.innerHTML = factParts.join("");
-  body.append(title, page, facts);
+  body.append(head, page, facts);
 
   // Progress bar
   if (progress !== undefined && ["downloading", "started", "complete"].includes(state)) {
@@ -261,7 +295,7 @@ function createMediaCard(item) {
   remove.addEventListener("click", () => removeItem(item.id));
 
   actions.append(download, remove);
-  article.append(thumb, body, actions);
+  article.append(body, actions);
   return article;
 }
 
@@ -318,6 +352,27 @@ async function downloadItem(videoId) {
   updateDownloadButton(videoId, "downloading", 0);
   
   try {
+    if (item?.direct) {
+      const response = await sendRuntimeMessage({
+        action: "download",
+        url: item.directUrl,
+        mediaType: item.mediaType,
+        folder: settings.downloadFolder,
+        saveAs: settings.showSaveAs,
+      });
+      if (!response?.ok) throw new Error(response?.error || "Download failed.");
+      if (response.anchor) {
+        triggerAnchorDownload(response.anchor.href, response.anchor.filename);
+      }
+      if (Number.isInteger(response.downloadId)) {
+        trackedDirectDownloads.set(response.downloadId, videoId);
+      }
+      itemStates.set(videoId, "started");
+      updateCardState(videoId, "started");
+      updateDownloadButton(videoId, "started", null);
+      showNotice("Download started.", "success");
+      return;
+    }
     const response = await sendToTab({ action: "downloadPopupMedia", videoId }, item?.frameId ?? 0);
     if (!response?.ok) throw new Error(response?.error || "Download failed.");
     if (!reportedVideoIds.has(videoId)) {
@@ -335,8 +390,16 @@ async function downloadItem(videoId) {
 }
 
 async function removeItem(videoId) {
+  const item = mediaItems.find((candidate) => candidate.id === videoId);
+  if (item?.direct) {
+    itemStates.delete(videoId);
+    itemProgress.delete(videoId);
+    directMediaItems = directMediaItems.filter((candidate) => candidate.id !== videoId);
+    mediaItems = mediaItems.filter((candidate) => candidate.id !== videoId);
+    render();
+    return;
+  }
   try {
-    const item = mediaItems.find((candidate) => candidate.id === videoId);
     const response = await sendToTab({ action: "removePopupMedia", videoId }, item?.frameId ?? 0);
     if (!response?.ok) throw new Error(response?.error || "Remove failed.");
     itemStates.delete(videoId);
@@ -358,7 +421,8 @@ async function downloadAll() {
 async function clearAll() {
   try {
     const responses = await sendToAllFrames({ action: "clearPopupMedia" });
-    if (!responses.length) throw new Error("Clear failed.");
+    if (!responses.length && !directMediaItems.length) throw new Error("Clear failed.");
+    directMediaItems = [];
     mediaItems = [];
     itemStates.clear();
     itemProgress.clear();
@@ -378,6 +442,7 @@ function setBusy(busy) {
 
 function showUnavailable(message) {
   mediaItems = [];
+  directMediaItems = [];
   render();
   showNotice(message, "error");
 }
@@ -411,6 +476,19 @@ clearBtn.addEventListener("click", clearAll);
 chrome.runtime.onMessage.addListener((message) => {
   if (message?.action !== "popupMediaStatus" || !message.videoId) return;
   applyStatus(message.videoId, message);
+});
+
+chrome.downloads.onChanged.addListener((delta) => {
+  const itemId = trackedDirectDownloads.get(delta.id);
+  if (!itemId) return;
+  const state = delta.state?.current;
+  if (state === "complete") {
+    trackedDirectDownloads.delete(delta.id);
+    applyStatus(itemId, { status: "complete", progress: 100 });
+  } else if (state === "interrupted") {
+    trackedDirectDownloads.delete(delta.id);
+    applyStatus(itemId, { status: "error" });
+  }
 });
 
 function applyStatus(videoId, update, shouldRender = true) {

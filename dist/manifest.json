@@ -8,6 +8,7 @@
     "downloads",
     "activeTab",
     "scripting",
+    "webNavigation",
     "clipboardWrite",
     "unlimitedStorage",
     "offscreen",
