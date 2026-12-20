@@ -20,15 +20,20 @@ import { abortError } from "./utils.js";
 import { replaceFileExtension } from "../shared/utils.js";
 import { muxTracksIndependently, muxTracksLocally, releaseMuxUrl } from "./blob-mux.js";
 
-export function downloadMuxUrl(url, filename) {
+export function downloadMuxUrl(
+  url,
+  filename,
+  folder = settings.downloadFolder,
+  saveAs = settings.showSaveAs,
+) {
   return new Promise((resolve, reject) => {
     chrome.runtime.sendMessage(
       {
         action: "downloadMuxUrl",
         url,
         filename,
-        folder: settings.downloadFolder,
-        saveAs: settings.showSaveAs,
+        folder,
+        saveAs,
       },
       (response) => {
         if (chrome.runtime.lastError) {

@@ -15,6 +15,7 @@ import {
   replaceFileExtension as replaceExtension,
   readBlobAsDataUrl,
 } from "./src/shared/utils.js";
+import { arrayBufferToBase64 } from "./src/shared/binary.js";
 import {
   FETCH_MEDIA_PORT_NAME as FETCH_PORT,
   BLOB_STORE_PORT_NAME as BLOB_STORE_PORT,
@@ -117,6 +118,34 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             : { ok: true, downloadId: result },
         ),
       )
+      .catch((error) => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+  if (message.action === "saveAnchor") {
+    if (
+      typeof message.href !== "string" ||
+      !message.href ||
+      typeof message.filename !== "string" ||
+      !message.filename
+    ) {
+      sendResponse({ ok: false, error: "Anchor download details are incomplete." });
+      return;
+    }
+    ensureOffscreenDocument()
+      .then(() =>
+        chrome.runtime.sendMessage({
+          target: "ffmpeg-offscreen",
+          action: "saveAnchor",
+          href: message.href,
+          filename: message.filename,
+        }),
+      )
+      .then((response) => {
+        if (!response?.ok) {
+          throw new Error(response?.error || "Download could not be started.");
+        }
+        sendResponse({ ok: true });
+      })
       .catch((error) => sendResponse({ ok: false, error: error.message }));
     return true;
   }
@@ -229,7 +258,8 @@ chrome.runtime.onConnect.addListener((port) => {
 });
 
 // ---------------------------------------------------------------------------
-// Zero-copy media fetch (Port + ArrayBuffer transfer)
+// Media fetch over a Port (binary payloads travel as base64 because Chrome
+// serializes extension messages as JSON, turning raw ArrayBuffers into `{}`)
 // ---------------------------------------------------------------------------
 
 function handleFetchPort(port) {
@@ -239,7 +269,7 @@ function handleFetchPort(port) {
     }
     fetchMedia(message.url)
       .then(({ mimeType, data }) => {
-        port.postMessage({ ok: true, mimeType, data }, [data]);
+        port.postMessage({ ok: true, mimeType, data: arrayBufferToBase64(data) });
       })
       .catch((error) => {
         try {
@@ -703,7 +733,8 @@ function startBrowserDownload(download, tabId, videoId) {
 
 /**
  * Serve a hotlink-protected URL by fetching it with a `Referer` the CDN
- * accepts. With Save As the page saves the bytes through `<a download>` so the
+ * accepts. With Save As the bytes are saved through `<a download>` (in the
+ * page, or the extension offscreen document for CSP-sandboxed pages) so the
  * browser keeps both the real filename and its last Save As folder; naming a
  * nameless blob through `chrome.downloads` resets that folder to Downloads.
  */

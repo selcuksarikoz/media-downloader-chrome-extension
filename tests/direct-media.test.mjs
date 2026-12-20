@@ -7,6 +7,8 @@ import {
   getDirectMediaFilename,
   getDirectMediaTypeFromUrl,
 } from "../src/shared/direct-media.js";
+import { getImageFormatLabel } from "../src/content/lightbox-source.js";
+import { isSameOriginUrl } from "../src/content/page-context.js";
 
 test("detects image, video, and audio URLs by extension regardless of query or case", () => {
   assert.equal(
@@ -60,4 +62,23 @@ test("popup direct list keeps videos only", () => {
 test("decodes filenames without trusting URL path characters", () => {
   assert.equal(getDirectMediaFilename("https://cdn.test/a%20b.jpg"), "a_b.jpg");
   assert.equal(getDirectMediaFilename("https://cdn.test/path/"), "");
+});
+
+test("formats lightbox image labels from content type or URL", () => {
+  assert.equal(getImageFormatLabel({ contentType: "image/jpeg" }), "JPG");
+  assert.equal(getImageFormatLabel({ contentType: "image/png; charset=binary" }), "PNG");
+  assert.equal(getImageFormatLabel({ url: "https://cdn.test/a.webp?x=1" }), "WebP");
+  assert.equal(getImageFormatLabel({ url: "https://cdn.test/photo" }), "JPG");
+});
+
+test("detects same-origin image URLs for metadata probing", () => {
+  const previousLocation = globalThis.location;
+  globalThis.location = { origin: "https://page.test" };
+  try {
+    assert.equal(isSameOriginUrl("https://page.test/a.jpg"), true);
+    assert.equal(isSameOriginUrl("https://cdn.test/a.jpg"), false);
+    assert.equal(isSameOriginUrl("not a url"), false);
+  } finally {
+    globalThis.location = previousLocation;
+  }
 });

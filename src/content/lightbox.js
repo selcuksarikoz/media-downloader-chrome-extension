@@ -7,6 +7,11 @@ import { createLightboxCropController } from "./crop-overlay.js";
 import { repositionOpenControls } from "./action-visibility.js";
 import { copyImageToClipboard } from "./clipboard.js";
 import { createSizeBadge, positionSizeBadge, setSizeBadgeHover } from "./size-badge.js";
+import {
+  getImageFormatLabel,
+  loadImageViaBackground,
+} from "./lightbox-source.js";
+import { isSameOriginUrl, isSandboxedDocument } from "./page-context.js";
 
 /**
  * Open a full-size lightbox overlay for an image (or a captured video frame).
@@ -61,25 +66,48 @@ export async function openLightbox(media, url, downloadUrl, options = {}) {
     img.className = "imd-lightbox-image";
     img.alt = media.alt || "";
     img.decoding = "async";
-    // Load the image CORS-enabled so the crop export can draw it straight
-    // from the canvas-taint-free element (no refetch). If the server has no
-    // CORS headers the load fails; retry without crossOrigin and remember
-    // the canvas will be tainted.
-    let corsClean = true;
-    let retriedWithoutCors = false;
-    img.addEventListener("error", () => {
-      if (!retriedWithoutCors && img.crossOrigin) {
-        retriedWithoutCors = true;
-        corsClean = false;
-        img.crossOrigin = null;
-        img.src = resolvedUrl;
-        return;
-      }
+    const sandboxedDocument = isSandboxedDocument();
+    let corsClean = /^(?:data|blob):/i.test(resolvedUrl);
+    let loadedMeta = null;
+    let fallbackAttempted = false;
+
+    const failLightboxImage = (error) => {
+      if (error) console.warn("[Media Downloader] Lightbox image failed:", error);
       showToast("Image could not be loaded.");
       close();
+    };
+
+    const loadBackgroundFallback = () => {
+      if (fallbackAttempted) {
+        failLightboxImage();
+        return;
+      }
+      fallbackAttempted = true;
+      loadImageViaBackground(resolvedUrl)
+        .then((source) => {
+          loadedMeta = { contentType: source.contentType, size: source.size };
+          corsClean = true;
+          img.src = source.src;
+        })
+        .catch(failLightboxImage);
+    };
+
+    img.addEventListener("error", () => {
+      if (fallbackAttempted || !/^https?:\/\//i.test(resolvedUrl)) {
+        failLightboxImage();
+        return;
+      }
+      loadBackgroundFallback();
     });
-    img.crossOrigin = "anonymous";
-    img.src = resolvedUrl;
+
+    // Sandboxed documents have an opaque origin, so direct image requests are
+    // rejected by hotlink/CDN checks and CORS-enabled loads report errors.
+    // Fetch those bytes through the worker's referrer rewrite instead.
+    if (sandboxedDocument && /^https?:\/\//i.test(resolvedUrl)) {
+      loadBackgroundFallback();
+    } else {
+      img.src = resolvedUrl;
+    }
 
     stage.appendChild(img);
     container.appendChild(stage);
@@ -117,34 +145,38 @@ export async function openLightbox(media, url, downloadUrl, options = {}) {
       () => {
         const w = img.naturalWidth;
         const h = img.naturalHeight;
-        const ext = (resolvedUrl.match(/\.(\w+)(?:\?|$)/)?.[1] || "").toLowerCase();
-        const format = ext === "png" ? "PNG" : ext === "webp" ? "WebP" : "JPG";
-        setInfo(`${w} × ${h} · ${format}`);
-        fetch(resolvedUrl, { method: "HEAD", signal: infoAbort.signal })
-          .then((res) => {
-            const ct = res.headers.get("Content-Type");
-            if (ct) {
-              const m = ct.match(/image\/(\w+)/);
-              if (m) {
-                const f = m[1].toLowerCase();
-                const label =
-                  f === "jpeg"
-                    ? "JPG"
-                    : f === "png"
-                      ? "PNG"
-                      : f === "webp"
-                        ? "WebP"
-                        : f.toUpperCase();
-                setInfo(`${w} × ${h} · ${label}`);
+        const format = getImageFormatLabel({
+          url: resolvedUrl,
+          contentType: loadedMeta?.contentType || "",
+        });
+        let text = `${w} × ${h} · ${format}`;
+        if (loadedMeta?.size) {
+          text += ` · ${(loadedMeta.size / (1024 * 1024)).toFixed(1)} MB`;
+        }
+        setInfo(text);
+        // Only probe same-origin URLs from normal pages: cross-origin HEAD
+        // requests fail CORS on most CDNs and only add console noise.
+        if (
+          !loadedMeta &&
+          !sandboxedDocument &&
+          /^https?:/i.test(resolvedUrl) &&
+          isSameOriginUrl(resolvedUrl)
+        ) {
+          fetch(resolvedUrl, { method: "HEAD", signal: infoAbort.signal })
+            .then((res) => {
+              const label = getImageFormatLabel({
+                url: resolvedUrl,
+                contentType: res.headers.get("Content-Type") || "",
+              });
+              let info = `${w} × ${h} · ${label}`;
+              const len = res.headers.get("Content-Length");
+              if (len) {
+                info += ` · ${(Number(len) / (1024 * 1024)).toFixed(1)} MB`;
               }
-            }
-            const len = res.headers.get("Content-Length");
-            if (len) {
-              const mb = (Number(len) / (1024 * 1024)).toFixed(1);
-              setInfo(`${infoText} · ${mb} MB`);
-            }
-          })
-          .catch(() => {});
+              setInfo(info);
+            })
+            .catch(() => {});
+        }
         startCrop?.();
       },
       { once: true },
@@ -253,7 +285,7 @@ export async function openLightbox(media, url, downloadUrl, options = {}) {
       toggleZoom,
       resolvedUrl,
       mediaUrl,
-      corsClean,
+      isCorsClean: () => corsClean,
       close,
     });
     startCrop = crop.start;

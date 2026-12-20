@@ -228,12 +228,12 @@ export function triggerTrim(media, trimBtn) {
   }, 500);
 
   rec.promise
-    .then((blob) => {
+    .then(async (blob) => {
       clearInterval(elapsedTimer);
       if (!blob || !blob.size) return;
       const ext = blob.type.includes("webm") ? "webm" : "mp4";
       const filename = getTimestampedVideoName(ext);
-      downloadBlobFile(blob, filename, settings.downloadFolder, settings.showSaveAs);
+      await downloadBlobFile(blob, filename, settings.downloadFolder, settings.showSaveAs);
       showToast("Trim saved.");
     })
     .catch((error) => {

@@ -65,9 +65,10 @@ test("when both page fetches fail the worker port is the last fallback", async (
   const pending = fetchImageBlob("https://cdn.test/z.png");
   await new Promise((resolve) => setImmediate(resolve));
   assert.ok(portHandler, "a worker port was opened");
-  portHandler({ ok: true, mimeType: "image/png", data: new Uint8Array([1, 2, 3]).buffer });
+  portHandler({ ok: true, mimeType: "image/png", data: "AQID" });
 
   const blob = await pending;
   assert.equal(blob.type, "image/png");
+  assert.deepEqual(new Uint8Array(await blob.arrayBuffer()), new Uint8Array([1, 2, 3]));
   assert.deepEqual(messages, ["prepareCorsFetch", "releaseCorsFetch"]);
 });

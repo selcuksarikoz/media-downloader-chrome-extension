@@ -22,6 +22,8 @@ import { resolveHighestResolutionImageUrl } from "./image-resolution.js";
 import { resolveHighestResolutionVideoUrl } from "./video-resolution.js";
 import { captureVideoFrame } from "./capture-core.js";
 import { triggerAnchorDownload } from "../shared/anchor-download.js";
+import { loadImageViaBackground } from "./lightbox-source.js";
+import { isSandboxedDocument } from "./page-context.js";
 
 /** Download the highest resolution version of an image or video. */
 export async function downloadMedia(media, preferredUrl) {
@@ -127,6 +129,24 @@ export async function downloadMedia(media, preferredUrl) {
 
 /** Save bytes the worker fetched with the browser's own download flow. */
 async function saveThroughAnchor({ href, filename }) {
+  if (
+    isSandboxedDocument() &&
+    globalThis.chrome?.runtime?.sendMessage
+  ) {
+    const response = await new Promise((resolve, reject) => {
+      chrome.runtime.sendMessage({ action: "saveAnchor", href, filename }, (result) => {
+        if (chrome.runtime.lastError) {
+          reject(new Error(chrome.runtime.lastError.message));
+          return;
+        }
+        resolve(result);
+      });
+    });
+    if (!response?.ok) {
+      throw new Error(response?.error || "Download failed.");
+    }
+    return;
+  }
   const blobUrl = URL.createObjectURL(await (await fetch(href)).blob());
   triggerAnchorDownload(blobUrl, filename);
   setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
@@ -148,12 +168,24 @@ export async function previewMedia(media, preferredUrl) {
   }
 
   if (preferredUrl) {
-    await openPreviewInBackground(preferredUrl);
+    await previewImageUrl(preferredUrl);
     return;
   }
 
   const url = await resolveHighestResolutionImageUrl(media);
   if (!url) throw new Error("Image has no preview URL.");
+  await previewImageUrl(url);
+}
+
+async function previewImageUrl(url) {
+  if (typeof url !== "string" || !url) {
+    throw new TypeError("Preview URL must be a non-empty string.");
+  }
+  if (/^https?:\/\//i.test(url) && isSandboxedDocument()) {
+    const { src } = await loadImageViaBackground(url);
+    await openPreviewInBackground(src);
+    return;
+  }
   await openPreviewInBackground(url);
 }
 

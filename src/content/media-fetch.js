@@ -1,5 +1,7 @@
 import { FETCH_MEDIA_PORT_NAME } from "./constants.js";
 import { createRequestId } from "../shared/utils.js";
+import { base64ToUint8Array } from "../shared/binary.js";
+import { isSandboxedDocument } from "./page-context.js";
 
 const FETCH_TIMEOUT_MS = 15_000;
 
@@ -65,6 +67,11 @@ async function fetchImageBlobWithCorsBypass(url) {
 /** Fetch an image URL as a blob, trying the page (with its cookies and
  *  Referer) first, then the CORS-bypass path, then the worker. */
 export async function fetchImageBlob(url) {
+  // Sandboxed documents have an opaque origin, so page/CORS-bypass fetches
+  // always fail with noisy CORS errors. Go straight to the worker fetch.
+  if (/^https?:\/\//i.test(url) && isSandboxedDocument()) {
+    return fetchImageBlobViaBackground(url);
+  }
   try {
     return await fetchBlob(url, { credentials: "include", redirect: "follow", cache: "no-store" });
   } catch {
@@ -99,8 +106,13 @@ export function fetchImageBlobViaBackground(url) {
     }
     timeout = setTimeout(() => settle(reject, new Error("Image fetch timed out.")), FETCH_TIMEOUT_MS);
     port.onMessage.addListener((response) => {
-      if (response?.ok && response.data) {
-        settle(resolve, new Blob([response.data], { type: response.mimeType || "" }));
+      if (response?.ok && typeof response.data === "string") {
+        try {
+          const bytes = base64ToUint8Array(response.data);
+          settle(resolve, new Blob([bytes], { type: response.mimeType || "" }));
+        } catch {
+          settle(reject, new Error("Background fetch returned invalid image data."));
+        }
       } else {
         settle(reject, new Error(response?.error || "Image fetch failed."));
       }

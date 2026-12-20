@@ -1,7 +1,19 @@
+import { triggerAnchorDownload } from "./anchor-download.js";
+
 const jobs = new Map();
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.target !== "ffmpeg-offscreen") return;
+
+  if (message.action === "saveAnchor") {
+    try {
+      triggerAnchorDownload(message.href, message.filename);
+      sendResponse({ ok: true });
+    } catch (error) {
+      sendResponse({ ok: false, error: error?.message || String(error) });
+    }
+    return;
+  }
 
   if (message.action === "startIndependentMux") {
     startIndependentMux(message);

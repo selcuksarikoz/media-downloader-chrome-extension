@@ -74,6 +74,10 @@ export function createEntryConfig(name: string, input: string, isFirst: boolean)
                   src: "ffmpeg-offscreen.js",
                   dest: "ffmpeg",
                 },
+                {
+                  src: "src/shared/anchor-download.js",
+                  dest: "ffmpeg",
+                },
               ],
             }),
           ]

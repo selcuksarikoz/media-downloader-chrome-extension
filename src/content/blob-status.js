@@ -5,6 +5,7 @@ import {
   ACTIVE_DOWNLOAD_STATES,
 } from "./constants.js";
 import { hasForbiddenFolder } from "../shared/utils.js";
+import { triggerAnchorDownload } from "../shared/anchor-download.js";
 import {
   settings,
   popupVideoStatuses,
@@ -21,7 +22,8 @@ import {
   blobDownloadRequests,
   setBlobDownloadStack,
 } from "./state.js";
-import { sendBlobStoreMessage } from "./blob-store.js";
+import { downloadMuxUrl, sendBlobStoreMessage } from "./blob-store.js";
+import { isSandboxedDocument } from "./page-context.js";
 import { cancelLocalMux } from "./blob-mux.js";
 import { showToast } from "./toast.js";
 import { TRIM_ICON, STOP_ICON } from "./constants.js";
@@ -143,12 +145,25 @@ window.addEventListener(BLOB_DATA_EVENT, async (event) => {
     saveAs: settings.showSaveAs,
   });
   if (!sent && !canceledBlobJobs.has(videoId)) {
-    downloadBlobFile(blob, filename, settings.downloadFolder, settings.showSaveAs);
+    await downloadBlobFile(blob, filename, settings.downloadFolder, settings.showSaveAs);
   }
 });
 
-export function downloadBlobFile(blob, filename, folder, saveAs) {
+export async function downloadBlobFile(blob, filename, folder, saveAs) {
   const blobUrl = URL.createObjectURL(blob);
+  const revokeLater = () => setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+
+  // Content scripts cannot use chrome.downloads, and a page anchor click is
+  // blocked by CSP sandboxing. Hand the blob URL to the worker's download API.
+  if (
+    isSandboxedDocument() &&
+    typeof chrome !== "undefined" &&
+    chrome.runtime?.sendMessage
+  ) {
+    await downloadMuxUrl(blobUrl, filename, folder, saveAs);
+    revokeLater();
+    return true;
+  }
 
   let downloadFilename = filename;
   let useSaveAs = saveAs;
@@ -176,13 +191,12 @@ export function downloadBlobFile(blob, filename, folder, saveAs) {
       }
       setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
     });
-  } else {
-    const a = document.createElement("a");
-    a.href = blobUrl;
-    a.download = downloadFilename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+    return true;
   }
+
+  triggerAnchorDownload(blobUrl, downloadFilename);
+  revokeLater();
+  return true;
 }
 
 function updateBlobDownloadPanel(videoId, status, message, progress, { direct = false } = {}) {

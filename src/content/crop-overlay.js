@@ -22,7 +22,7 @@ export function createLightboxCropController(options) {
     toggleZoom,
     resolvedUrl,
     mediaUrl,
-    corsClean,
+    isCorsClean = () => false,
     close,
   } = options;
 
@@ -198,9 +198,9 @@ export function createLightboxCropController(options) {
         mediaUrl || resolvedUrl,
         cropRect,
         getFrameCaptureFormat(settings.captureType),
-        corsClean,
+        isCorsClean(),
       );
-      downloadBlobFile(blob, filename, settings.downloadFolder, settings.showSaveAs);
+      await downloadBlobFile(blob, filename, settings.downloadFolder, settings.showSaveAs);
       showToast(`Crop saved · ${width} × ${height} px`);
       close();
     } catch (error) {
