@@ -132,6 +132,13 @@ bun run build
 
 After rebuilding, reload the extension from `chrome://extensions`.
 
+## Privacy Policy
+
+Media Downloader processes all media locally in your browser and does not collect,
+transmit, or share personal data. Read the full [Privacy Policy](PRIVACY.md)
+(or the hosted page at
+`https://selcuksarikoz.github.io/media-downloader-chrome-extension/privacy-policy.html`).
+
 ## License
 
 MIT

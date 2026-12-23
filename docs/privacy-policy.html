@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy — Media Downloader</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #ffffff;
+        --surface: #f8fafc;
+        --text: #0f172a;
+        --muted: #475569;
+        --border: #e2e8f0;
+        --accent: #e94560;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #14141e;
+          --surface: #1c1c2b;
+          --text: #f1f5f9;
+          --muted: #94a3b8;
+          --border: #2d2d44;
+          --accent: #ff5c77;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 40px 20px 64px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+          sans-serif;
+        line-height: 1.65;
+        color: var(--text);
+        background: var(--bg);
+      }
+
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+      }
+
+      header {
+        margin-bottom: 32px;
+        padding-bottom: 20px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        font-size: 2rem;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+      }
+
+      .updated {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.95rem;
+      }
+
+      h2 {
+        margin: 28px 0 10px;
+        font-size: 1.25rem;
+        line-height: 1.3;
+      }
+
+      p,
+      li {
+        font-size: 1rem;
+      }
+
+      ul {
+        padding-left: 22px;
+      }
+
+      li {
+        margin-bottom: 8px;
+      }
+
+      .summary {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-left: 4px solid var(--accent);
+        border-radius: 8px;
+        padding: 16px 20px;
+        margin: 24px 0;
+      }
+
+      .summary p {
+        margin: 0;
+      }
+
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.9em;
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+      }
+
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+
+      a:hover {
+        text-decoration: underline;
+      }
+
+      footer {
+        margin-top: 40px;
+        padding-top: 20px;
+        border-top: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Privacy Policy — Media Downloader</h1>
+        <p class="updated">Last updated: December 23, 2026</p>
+      </header>
+
+      <p>
+        Media Downloader ("the Extension") is a Chrome browser extension that provides local
+        download, video trim, frame-capture, lightbox, copy, and Picture-in-Picture controls for
+        images and videos on web pages. This Privacy Policy describes what information the Extension
+        accesses, how it is processed, and how it is stored.
+      </p>
+
+      <div class="summary">
+        <p>
+          <strong>Summary:</strong> Media Downloader does <strong>not</strong> collect, log, sell,
+          transmit, or share any personal data, browsing history, or downloaded media. All
+          processing happens 100% locally inside your browser.
+        </p>
+      </div>
+
+      <h2>1. Data Collection</h2>
+      <p>
+        Media Downloader does not collect any personally identifiable information, usage analytics,
+        telemetry, crash reports, or browsing history. No data is transmitted to the developer or to
+        any third-party servers.
+      </p>
+
+      <h2>2. Data Stored Locally</h2>
+      <ul>
+        <li>
+          <strong>User Preferences (<code>chrome.storage.sync</code>):</strong> Your extension
+          settings—including button position, minimum media size, capture format (JPG, PNG, or
+          WebP), download subfolder, Save As prompt preference, context-menu mode, Auto-PiP toggle,
+          pop-up blocker toggle, and your domain blacklist—are stored locally in Chrome and synced
+          via Chrome Sync only if you have Chrome Sync enabled.
+        </li>
+        <li>
+          <strong>Temporary Media Buffers (<code>chrome.storage.session</code> and IndexedDB /
+          <code>unlimitedStorage</code>):</strong> When downloading or trimming Blob or MediaSource
+          videos, media chunks may be buffered temporarily in local browser storage so the job can
+          complete reliably. This temporary data stays on your device and is deleted automatically
+          when the job completes or is canceled.
+        </li>
+      </ul>
+
+      <h2>3. Permissions and How They Are Used</h2>
+      <ul>
+        <li>
+          <strong><code>&lt;all_urls&gt;</code>, <code>activeTab</code>, <code>scripting</code>,
+          <code>webNavigation</code>:</strong> Used solely on the pages you visit to detect image
+          and video elements, render overlay or right-click controls, extract user-requested media,
+          and support Auto-PiP. Page content is processed strictly in memory on your device.
+        </li>
+        <li>
+          <strong><code>downloads</code>:</strong> Saves images, videos, cropped images, and trimmed
+          clips directly to your device when initiated by you.
+        </li>
+        <li>
+          <strong><code>clipboardWrite</code>:</strong> Copies an image or captured video frame to
+          your clipboard only when you explicitly click the Copy action.
+        </li>
+        <li>
+          <strong><code>offscreen</code>:</strong> Runs a local WebAssembly FFmpeg worker inside an
+          offscreen document to mux or trim video streams without uploading them to any server.
+        </li>
+        <li>
+          <strong><code>declarativeNetRequestWithHostAccess</code>:</strong> Applies temporary
+          request headers (such as Referer/Origin) only when fetching a media file you explicitly
+          requested to download or trim.
+        </li>
+        <li>
+          <strong><code>storage</code> &amp; <code>unlimitedStorage</code>:</strong> Stores your
+          preferences and temporarily buffers video segments during local processing.
+        </li>
+      </ul>
+
+      <h2>4. Third-Party Services and Data Sharing</h2>
+      <p>
+        Media Downloader does not use third-party analytics, advertising SDKs, or remote tracking
+        services, and never sells or shares user data with third parties. When you initiate a
+        download, preview, or trim, your browser fetches the media directly from its original host.
+      </p>
+
+      <h2>5. Chrome Web Store User Data Policy</h2>
+      <p>
+        Media Downloader's handling of information complies with the
+        <a
+          href="https://developer.chrome.com/docs/webstore/program-policies/privacy/"
+          rel="noopener noreferrer"
+          >Chrome Web Store User Data Policy</a
+        >, including the Limited Use requirements.
+      </p>
+
+      <h2>6. Children's Privacy</h2>
+      <p>
+        Media Downloader does not knowingly collect any personal information from anyone, including
+        children under the age of 13.
+      </p>
+
+      <h2>7. Changes to This Privacy Policy</h2>
+      <p>
+        If the Extension's functionality or permissions change, this Privacy Policy will be updated
+        accordingly with a new "Last updated" date at the top of this page.
+      </p>
+
+      <h2>8. Contact</h2>
+      <p>
+        If you have questions about this Privacy Policy, please contact the developer via the
+        project's GitHub issue tracker:
+        <a
+          href="https://github.com/selcuksarikoz/media-downloader-chrome-extension/issues"
+          rel="noopener noreferrer"
+          >github.com/selcuksarikoz/media-downloader-chrome-extension/issues</a
+        >.
+      </p>
+
+      <footer>
+        Media Downloader Chrome Extension
+      </footer>
+    </main>
+  </body>
+</html>
