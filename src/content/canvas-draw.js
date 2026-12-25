@@ -81,35 +81,22 @@ export function waitForVideoMetadata(video, timeout = 2500) {
   });
 }
 
-/**
- * Make sure the element has a decoded frame at the current position before a
- * canvas draw. With force=true it always seeks in place, which forces the
- * decoder to re-decode the frame (paused streams drop their frame otherwise).
- */
-export function ensurePresentedFrame(video, force = false, timeout = 2000) {
+/** Wait for decoding without seeking or restarting the user's player. */
+export function ensurePresentedFrame(video, force = false, timeout = 250) {
   if (!force && video.readyState >= 2) return Promise.resolve();
   return new Promise((resolve) => {
-    let settled = false;
+    let callbackId;
     const cleanup = () => {
-      if (settled) return;
-      settled = true;
-      video.removeEventListener("seeked", onSeeked);
-      video.removeEventListener("error", onError);
+      video.removeEventListener("loadeddata", cleanup);
+      video.removeEventListener("error", cleanup);
+      if (callbackId !== undefined) video.cancelVideoFrameCallback?.(callbackId);
       clearTimeout(timer);
       resolve();
     };
-    const onSeeked = () => cleanup();
-    const onError = () => cleanup();
     const timer = setTimeout(cleanup, timeout);
-    const duration = Number.isFinite(video.duration) ? video.duration : 0;
-    const target = Math.min(Math.max(video.currentTime || 0, 0), Math.max(duration - 0.01, 0));
-    video.addEventListener("seeked", onSeeked);
-    video.addEventListener("error", onError);
-    try {
-      video.currentTime = target;
-    } catch {
-      cleanup();
-    }
+    video.addEventListener("loadeddata", cleanup);
+    video.addEventListener("error", cleanup);
+    callbackId = video.requestVideoFrameCallback?.(cleanup);
   });
 }
 

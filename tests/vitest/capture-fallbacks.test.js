@@ -136,7 +136,7 @@ describe("video frame capture fallback chain", () => {
     expect(video.pause).not.toHaveBeenCalled();
   });
 
-  it("forces a presented frame when the video is paused and retries draw failures", async () => {
+  it("waits for decoding when paused and retries draw failures", async () => {
     const liveBlob = new Blob(["live"], { type: "image/png" });
     mocks.drawVideoFrameToBlob
       .mockRejectedValueOnce(new Error("Blank frame."))
@@ -216,7 +216,7 @@ describe("video frame capture fallback chain", () => {
     expect(mocks.captureVideoFrameFromSource).toHaveBeenCalledWith(video, "png");
     expect(mocks.requestMediaSourceBlob).toHaveBeenCalledWith("https://cdn.test/video.mp4");
     expect(mocks.captureFrameFromMediaProbe).not.toHaveBeenCalled();
-    expect(mocks.captureVideoFrameFromTab).toHaveBeenCalledWith(video);
+    expect(mocks.captureVideoFrameFromTab).toHaveBeenCalledWith(video, "png");
   });
 
   it("falls through to the tab screenshot when the rebuilt MediaSource probe fails", async () => {
@@ -234,7 +234,18 @@ describe("video frame capture fallback chain", () => {
     expect(result).toBe(tabBlob);
     expect(mocks.captureVideoFrameFromSource).not.toHaveBeenCalled();
     expect(mocks.captureFrameFromMediaProbe).toHaveBeenCalledWith(video, mseBlob, "png");
-    expect(mocks.captureVideoFrameFromTab).toHaveBeenCalledWith(video);
+    expect(mocks.captureVideoFrameFromTab).toHaveBeenCalledWith(video, "png");
+  });
+
+  it("continues to the screenshot when retrieving captured segments rejects", async () => {
+    mocks.drawVideoFrameToBlob.mockRejectedValue(new Error("Tainted canvas"));
+    mocks.captureVideoFrameFromSource.mockRejectedValue(new Error("CORS"));
+    mocks.requestMediaSourceBlob.mockRejectedValue(new Error("Bridge disconnected"));
+    const screenshot = new Blob(["frame"], { type: "image/webp" });
+    mocks.captureVideoFrameFromTab.mockResolvedValue(screenshot);
+    const video = createVideo();
+    expect(await captureVideoFrameBlobWithFallbacks(video, "webp")).toBe(screenshot);
+    expect(mocks.captureVideoFrameFromTab).toHaveBeenCalledWith(video, "webp");
   });
 
   it("propagates the last fallback error and still unblocks capture", async () => {

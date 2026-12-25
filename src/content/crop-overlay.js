@@ -190,16 +190,21 @@ export function createLightboxCropController(options) {
     else start();
   });
 
-  /** Export the current crop region at full resolution. */
+  /** Build the currently selected crop region at full resolution. */
+  async function exportImage() {
+    return buildCroppedImage(
+      img,
+      mediaUrl || resolvedUrl,
+      { ...cropRect },
+      getFrameCaptureFormat(settings.captureType),
+      isCorsClean(),
+    );
+  }
+
+  /** Export and save the current crop region at full resolution. */
   async function save() {
     try {
-      const { blob, filename, width, height } = await buildCroppedImage(
-        img,
-        mediaUrl || resolvedUrl,
-        cropRect,
-        getFrameCaptureFormat(settings.captureType),
-        isCorsClean(),
-      );
+      const { blob, filename, width, height } = await exportImage();
       await downloadBlobFile(blob, filename, settings.downloadFolder, settings.showSaveAs);
       showToast(`Crop saved · ${width} × ${height} px`);
       close();
@@ -213,6 +218,7 @@ export function createLightboxCropController(options) {
     start,
     cancel,
     save,
+    exportImage,
     showOverlay: showCropOverlay,
     hideOverlay: hideCropOverlay,
     isActive: () => cropActive,

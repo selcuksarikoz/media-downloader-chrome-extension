@@ -318,6 +318,48 @@ describe("lightbox crop overlay controller", () => {
     expect(fixture.toggleZoom).not.toHaveBeenCalled();
   });
 
+  it("builds the selected crop without downloading, toasting, or closing", async () => {
+    settings.captureType = "png";
+    const fixture = createFixture({
+      resolvedUrl: "https://cdn.test/img/preview.png",
+      isCorsClean: () => true,
+    });
+    fixture.controller.start();
+    fixture.stage.getBoundingClientRect = () => ({
+      width: 1000,
+      height: 500,
+      left: 0,
+      top: 0,
+      right: 1000,
+      bottom: 500,
+    });
+    const overlay = fixture.stage.querySelector(".imd-crop-overlay");
+    const rect = overlay.querySelector(".imd-crop-rect");
+    dispatchPointer(rect.querySelector(".imd-crop-h-se"), "pointerdown", {
+      clientX: 1000,
+      clientY: 500,
+    });
+    dispatchPointer(overlay, "pointermove", { clientX: 250, clientY: 250 });
+    dispatchPointer(overlay, "pointerup", { clientX: 250, clientY: 250 });
+
+    const blob = new Blob(["cropped"], { type: "image/png" });
+    const cropped = { blob, filename: "preview.png", width: 250, height: 250 };
+    mocks.buildCroppedImage.mockResolvedValue(cropped);
+
+    await expect(fixture.controller.exportImage()).resolves.toEqual(cropped);
+
+    expect(mocks.buildCroppedImage).toHaveBeenCalledWith(
+      fixture.img,
+      "https://cdn.test/img/preview.png",
+      { x: 0, y: 0, w: 0.25, h: 0.5 },
+      { mimeType: "image/png", extension: "png" },
+      true,
+    );
+    expect(mocks.downloadBlobFile).not.toHaveBeenCalled();
+    expect(mocks.showToast).not.toHaveBeenCalled();
+    expect(fixture.close).not.toHaveBeenCalled();
+  });
+
   it("exports the selected crop at original resolution, downloads it, toasts, and closes", async () => {
     settings.captureType = "webp";
     settings.downloadFolder = "Crops";

@@ -5,12 +5,10 @@ import { downloadMedia, previewMedia } from "./media-download.js";
 import { resolveHighestResolutionImageUrl } from "./image-resolution.js";
 import { createLightboxCropController } from "./crop-overlay.js";
 import { repositionOpenControls } from "./action-visibility.js";
-import { copyImageToClipboard } from "./clipboard.js";
+import { copyBlobToClipboard, copyImageToClipboard } from "./clipboard.js";
+import { readBlobAsDataUrl } from "../shared/utils.js";
 import { createSizeBadge, positionSizeBadge, setSizeBadgeHover } from "./size-badge.js";
-import {
-  getImageFormatLabel,
-  loadImageViaBackground,
-} from "./lightbox-source.js";
+import { getImageFormatLabel, loadImageViaBackground } from "./lightbox-source.js";
 import { isSameOriginUrl, isSandboxedDocument } from "./page-context.js";
 
 /**
@@ -204,12 +202,21 @@ export async function openLightbox(media, url, downloadUrl, options = {}) {
     actions.querySelector(".imd-preview-btn").addEventListener("click", async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      e.currentTarget.disabled = true;
-      const previewPromise = previewMedia(img, mediaUrl);
-      close();
+      const previewBtn = e.currentTarget;
+      previewBtn.disabled = true;
       try {
+        let previewPromise;
+        if (crop.isActive()) {
+          const { blob } = await crop.exportImage();
+          const dataUrl = await readBlobAsDataUrl(blob);
+          previewPromise = previewMedia(img, dataUrl);
+        } else {
+          previewPromise = previewMedia(img, mediaUrl);
+        }
+        close();
         await previewPromise;
       } catch (error) {
+        previewBtn.disabled = false;
         console.warn("[Media Downloader] Image preview failed:", error);
         showToast(error?.message || "Preview failed.");
       }
@@ -221,10 +228,16 @@ export async function openLightbox(media, url, downloadUrl, options = {}) {
       const restoreLabel = copyBtn.title;
       copyBtn.disabled = true;
       try {
-        await copyImageToClipboard(img);
+        let copiedType;
+        if (crop.isActive()) {
+          const cropBlobPromise = crop.exportImage().then(({ blob }) => blob);
+          copiedType = await copyBlobToClipboard(cropBlobPromise);
+        } else {
+          ({ copiedType } = await copyImageToClipboard(img, mediaUrl));
+        }
         copyBtn.title = "Copied!";
         copyBtn.setAttribute("aria-label", copyBtn.title);
-        showToast("Copied to clipboard (png).");
+        showToast(`Copied to clipboard (${copiedType || "png"}).`);
       } catch (error) {
         console.warn("[Media Downloader] Lightbox copy failed:", error);
         copyBtn.title = "Copy failed";

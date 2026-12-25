@@ -84,7 +84,7 @@ export function buildMediaActionButtons(media) {
   );
   const previewBtn = createActionButton(
     "imd-preview-btn",
-    `Preview ${isImage ? "highest-resolution image" : "video"}`,
+    `Preview ${isImage ? "highest-resolution image" : "current video frame"}`,
     PREVIEW_ICON,
   );
   const captureBtn = isImage
@@ -106,7 +106,7 @@ export function buildMediaActionButtons(media) {
     isImage ? "Copy image to clipboard" : "Copy current frame to clipboard",
     COPY_ICON,
   );
-  previewBtn.hidden = !settings.showPreviewButton || !isImage;
+  previewBtn.hidden = !settings.showPreviewButton;
   const buttons = [downloadBtn, previewBtn];
   if (trimBtn) buttons.push(trimBtn);
   if (lightboxBtn) buttons.push(lightboxBtn);
@@ -231,9 +231,11 @@ export function updateAllButtonPositions() {
 }
 
 export function updatePreviewButtonVisibility() {
-  mediaControls.forEach((group, media) => {
+  const roots = [...mediaControls.values()];
+  if (contextMenuEl) roots.push(contextMenuEl);
+  roots.forEach((group) => {
     const button = group.querySelector(".imd-preview-btn");
     if (!button) return;
-    button.hidden = !settings.showPreviewButton || media.tagName !== "IMG";
+    button.hidden = !settings.showPreviewButton;
   });
 }

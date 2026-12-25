@@ -98,6 +98,7 @@ function applyDomainAccess() {
   }
 
   mediaMutationObserver?.disconnect();
+  closeContextMenu();
   setMediaMutationObserver(null);
   applyAutoPictureInPictureSetting();
   document.querySelectorAll("img, video").forEach((media) => {

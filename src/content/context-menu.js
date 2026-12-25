@@ -11,11 +11,11 @@ import {
   buildMediaActionButtons,
   isolateActionGroupEvents,
   createActionButton,
+  refreshMediaActionState,
 } from "./action-ui.js";
-import { OPEN_LINK_ICON, TRIM_ICON, STOP_ICON, BLOB_STATUS_EVENT } from "./constants.js";
+import { OPEN_LINK_ICON, BLOB_STATUS_EVENT } from "./constants.js";
 import { getMediaAtPoint, attachMediaActionHandlers } from "./media-tracking.js";
 import { showToast } from "./toast.js";
-import { setDownloadButtonsBusy } from "./blob-button-state.js";
 
 /** Close and remove the custom right-click menu if it is open. */
 export function closeContextMenu() {
@@ -125,8 +125,9 @@ function handleContextMenuEvent(event) {
   const mh = media.clientHeight || media.height || 0;
   if (mw < settings.minWidth || mh < settings.minWidth) return;
 
-  // Intentionally do not call preventDefault(): our media action menu and the
-  // browser's native context menu are both meant to open on the same click.
+  // Suppress Chrome's native context menu for tracked media so only the
+  // extension's menu appears; non-media right-clicks stay untouched.
+  event.preventDefault();
   event.stopPropagation();
   event.stopImmediatePropagation();
 
@@ -187,19 +188,7 @@ window.addEventListener("resize", closeContextMenu);
 
 window.addEventListener(BLOB_STATUS_EVENT, (event) => {
   if (!contextMenuEl || !contextMenuMedia) return;
-  const { videoId, status } = event.detail || {};
+  const { videoId } = event.detail || {};
   if (contextMenuMedia.dataset.imdCaptureId !== videoId) return;
-  const downBtns = contextMenuEl.querySelectorAll(".imd-down-btn");
-  const trimBtns = contextMenuEl.querySelectorAll(".imd-trim-btn");
-  setDownloadButtonsBusy(downBtns, status);
-  trimBtns.forEach((button) => {
-    const recording = status === "recording" || status === "progress";
-    if (status === "complete" || status === "error" || status === "canceled") {
-      button.title = "Trim from current time";
-      button.innerHTML = TRIM_ICON;
-    } else if (recording) {
-      button.title = "Save trim";
-      button.innerHTML = STOP_ICON;
-    }
-  });
+  refreshMediaActionState(contextMenuMedia);
 });

@@ -105,13 +105,7 @@ function rankImageCandidates(candidates) {
   });
 }
 
-/** Resolve the widest declared URL, probing candidates without size descriptors. */
-export async function resolveHighestResolutionImageUrl(img) {
-  // Return cached result if available for consistent downloads
-  if (resolvedUrlCache.has(img)) {
-    return resolvedUrlCache.get(img);
-  }
-
+async function resolveRankedImageCandidates(img) {
   let candidates = collectImageCandidates(img);
   const best = rankImageCandidates(candidates)[0];
   if (needsInstagramOriginal(best)) {
@@ -127,8 +121,31 @@ export async function resolveHighestResolutionImageUrl(img) {
       }),
     );
   }
-  const url = rankImageCandidates(candidates)[0]?.url || "";
-  if (url) resolvedUrlCache.set(img, url);
+  return rankImageCandidates(candidates);
+}
+
+/** Resolve candidate URLs from widest to smallest for fallback operations. */
+export async function resolveImageCandidateUrls(img) {
+  const cached = resolvedUrlCache.get(img);
+  if (cached) {
+    const others = rankImageCandidates(collectImageCandidates(img))
+      .map(({ url }) => url)
+      .filter(Boolean);
+    return [...new Set([cached, ...others])];
+  }
+  const ranked = await resolveRankedImageCandidates(img);
+  const urls = ranked.map(({ url }) => url).filter(Boolean);
+  if (urls[0]) resolvedUrlCache.set(img, urls[0]);
+  return [...new Set(urls)];
+}
+
+/** Resolve the widest declared URL, probing candidates without size descriptors. */
+export async function resolveHighestResolutionImageUrl(img) {
+  // Return cached result if available for consistent downloads.
+  if (resolvedUrlCache.has(img)) {
+    return resolvedUrlCache.get(img);
+  }
+  const [url = ""] = await resolveImageCandidateUrls(img);
   return url;
 }
 

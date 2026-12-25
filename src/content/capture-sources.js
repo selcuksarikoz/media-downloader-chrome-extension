@@ -20,9 +20,14 @@ export async function captureFrameFromMediaProbe(
       probe.playsInline = true;
       probe.preload = "auto";
       let settled = false;
+      let retryTimer;
+      const timeout = setTimeout(() => finish(new Error("Media probe timed out.")), 8000);
       const finish = (error, result) => {
         if (settled) return;
         settled = true;
+        clearTimeout(timeout);
+        clearTimeout(retryTimer);
+        probe.onloadedmetadata = probe.onseeked = probe.onerror = null;
         probe.removeAttribute("src");
         probe.load();
         probe.remove();
@@ -40,6 +45,7 @@ export async function captureFrameFromMediaProbe(
       };
       probe.onseeked = () => {
         const tryCapture = (attempt) => {
+          if (settled) return;
           try {
             const canvas = document.createElement("canvas");
             canvas.width = probe.videoWidth;
@@ -51,7 +57,7 @@ export async function captureFrameFromMediaProbe(
             context.imageSmoothingEnabled = false;
             context.drawImage(probe, 0, 0);
             if (attempt < 3 && isCanvasBlank(context, canvas.width, canvas.height)) {
-              setTimeout(() => tryCapture(attempt + 1), 120);
+              retryTimer = setTimeout(() => tryCapture(attempt + 1), 120);
               return;
             }
             if (isCanvasBlank(context, canvas.width, canvas.height)) {
@@ -84,7 +90,7 @@ export async function captureFrameFromMediaProbe(
  * Last-resort capture: screenshot the visible tab through the background
  * service worker and crop the video element's bounding rect from it.
  */
-export function captureVideoFrameFromTab(video) {
+export function captureVideoFrameFromTab(video, captureType = settings.captureType) {
   return new Promise((resolve, reject) => {
     if (typeof chrome === "undefined" || !chrome.runtime?.sendMessage) {
       reject(new Error("Tab screenshot is unavailable."));
@@ -142,9 +148,11 @@ export function captureVideoFrameFromTab(video) {
           reject(new Error("Captured screen area is empty."));
           return;
         }
+        const format = getFrameCaptureFormat(captureType);
         canvas.toBlob(
           (blob) => (blob ? resolve(blob) : reject(new Error("Frame encoding failed."))),
-          "image/png",
+          format.mimeType,
+          format.quality,
         );
       };
       image.onload = () => {
@@ -176,9 +184,12 @@ export function captureVideoFrameFromSource(video, captureType = settings.captur
     probe.preload = "auto";
 
     let settled = false;
+    const timeout = setTimeout(() => finish(new Error("Source capture timed out.")), 8000);
     const finish = (error, blob) => {
       if (settled) return;
       settled = true;
+      clearTimeout(timeout);
+      probe.onloadedmetadata = probe.onseeked = probe.onerror = null;
       probe.removeAttribute("src");
       probe.load();
       probe.remove();

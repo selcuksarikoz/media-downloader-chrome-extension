@@ -53,15 +53,15 @@ export async function captureVideoFrameBlobWithFallbacks(
         console.warn("[Media Downloader] Source frame capture failed:", sourceError);
       }
     }
-    const mseBlob = await requestMediaSourceBlob(sourceUrl);
-    if (mseBlob && mseBlob.size) {
-      try {
+    try {
+      const mseBlob = await requestMediaSourceBlob(sourceUrl);
+      if (mseBlob && mseBlob.size) {
         return await captureFrameFromMediaProbe(video, mseBlob, captureType);
-      } catch (probeError) {
-        console.warn("[Media Downloader] MediaSource rebuild capture failed:", probeError);
       }
+    } catch (probeError) {
+      console.warn("[Media Downloader] MediaSource rebuild capture failed:", probeError);
     }
-    return await captureVideoFrameFromTab(video);
+    return await captureVideoFrameFromTab(video, captureType);
   }
 }
 
@@ -80,8 +80,8 @@ async function captureVideoFrameBlob(video, captureType = settings.captureType) 
   const wasPlaying = !video.paused;
   try {
     // First pass grabs the live presented frame (never paused, so the decoder
-    // keeps painting). If the frame is empty (paused streams often drop their
-    // decoded frame), fall back to seeking in place to force a new decode.
+    // keeps painting). Retry decoding without mutating playback; source probes
+    // and the tab screenshot handle players that cannot present a live frame.
     let lastError;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
