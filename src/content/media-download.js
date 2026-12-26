@@ -23,7 +23,7 @@ import { refreshMediaActionState } from "./action-ui.js";
 import { resolveHighestResolutionImageUrl } from "./image-resolution.js";
 import { resolveHighestResolutionVideoUrl } from "./video-resolution.js";
 import { captureVideoFrame } from "./capture-core.js";
-import { triggerAnchorDownload } from "../shared/anchor-download.js";
+import { triggerAnchorDownload, trySaveBlobWithPicker } from "../shared/anchor-download.js";
 import { loadImageViaBackground } from "./lightbox-source.js";
 import { isSandboxedDocument } from "./page-context.js";
 
@@ -92,8 +92,8 @@ export async function downloadMedia(media, preferredUrl) {
   if (media.tagName !== "VIDEO" && /^(?:blob|data):/i.test(src) && !hasFolder) {
     releasePendingAction();
     const ext = getLocalImageExtension(src);
-    await saveThroughAnchor({ href: src, filename: `image-${Date.now()}.${ext}` });
-    showToast("Image download started.");
+    const saved = await saveThroughAnchor({ href: src, filename: `image-${Date.now()}.${ext}` });
+    if (saved) showToast("Image download started.");
     return;
   }
 
@@ -138,7 +138,10 @@ export async function downloadMedia(media, preferredUrl) {
     }
     throw new Error(response?.error || "Download failed.");
   }
-  if (response.anchor) await saveThroughAnchor(response.anchor);
+  if (response.anchor) {
+    const saved = await saveThroughAnchor(response.anchor);
+    if (!saved) return;
+  }
   showToast(media.tagName === "VIDEO" ? "Video download started." : "Image download started.");
 }
 
@@ -167,11 +170,18 @@ async function saveThroughAnchor({ href, filename }) {
     if (!response?.ok) {
       throw new Error(response?.error || "Download failed.");
     }
-    return;
+    return true;
   }
-  const blobUrl = URL.createObjectURL(await (await fetch(href)).blob());
+  const blob = await (await fetch(href)).blob();
+  if (settings.showSaveAs === true) {
+    const pickerResult = await trySaveBlobWithPicker(blob, filename);
+    if (pickerResult === "saved") return true;
+    if (pickerResult === "canceled") return false;
+  }
+  const blobUrl = URL.createObjectURL(blob);
   triggerAnchorDownload(blobUrl, filename);
   setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+  return true;
 }
 
 /** Open a preview tab for an image or captured video frame. */

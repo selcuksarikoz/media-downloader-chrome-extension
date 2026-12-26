@@ -5,7 +5,7 @@ import {
   ACTIVE_DOWNLOAD_STATES,
 } from "./constants.js";
 import { hasForbiddenFolder } from "../shared/utils.js";
-import { triggerAnchorDownload } from "../shared/anchor-download.js";
+import { triggerAnchorDownload, trySaveBlobWithPicker } from "../shared/anchor-download.js";
 import {
   settings,
   popupVideoStatuses,
@@ -188,6 +188,14 @@ export async function downloadBlobFile(blob, filename, folder, saveAs) {
       setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
     });
     return true;
+  }
+
+  if (useSaveAs === true) {
+    const pickerResult = await trySaveBlobWithPicker(blob, downloadFilename);
+    if (pickerResult === "saved" || pickerResult === "canceled") {
+      URL.revokeObjectURL(blobUrl);
+      return pickerResult === "saved";
+    }
   }
 
   triggerAnchorDownload(blobUrl, downloadFilename);

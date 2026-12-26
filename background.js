@@ -1,5 +1,5 @@
 import { handleBlobStoreAction } from "./src/background/blob-store-actions.js";
-import { buildBrowserDownloadOptions, hasUrlBasename } from "./src/background/download-options.js";
+import { buildBrowserDownloadOptions } from "./src/background/download-options.js";
 import {
   canFetchWithReferrer,
   fetchMediaWithReferrer,
@@ -758,11 +758,12 @@ async function downloadMedia({ url, folder, saveAs, mediaType, videoId }, tabId)
     }
   }
 
-  // Only pass `filename` for direct downloads when a subfolder is configured
-  // or the URL has no basename of its own. Supplying `filename` on a normal
-  // HTTP(S) URL forces Chromium/Brave's Save As dialog back to Downloads even
-  // when the browser's own "Ask where to save" setting is enabled.
-  const downloadFilename = hasFolder || !hasUrlBasename(url) ? filename : undefined;
+  // Never pass `filename` for direct HTTP(S) downloads unless a subfolder is
+  // explicitly configured. Even for query-based URLs without a path basename,
+  // Chromium derives the name from Content-Disposition or MIME type, whereas
+  // passing `filename` forces the Save As dialog back to Downloads.
+  const isHttp = /^https?:\/\//i.test(url);
+  const downloadFilename = hasFolder || !isHttp ? filename : undefined;
   return startBrowserDownload({ url, filename: downloadFilename, saveAs }, tabId, videoId);
 }
 

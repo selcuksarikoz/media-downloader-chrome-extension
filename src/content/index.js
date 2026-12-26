@@ -7,7 +7,6 @@ import {
   setSettings,
 } from "./state.js";
 import { DEFAULT_SETTINGS } from "./constants.js";
-import { hasForbiddenFolder } from "./utils.js";
 import {
   rebuildAllMedia,
   startObserver,
@@ -37,7 +36,7 @@ initInstagramPostImageUpgrade();
 function init() {
   chrome.storage.sync.get(DEFAULT_SETTINGS, (items) => {
     setSettings(items);
-    if (hasForbiddenFolder(settings.downloadFolder)) {
+    if (settings.downloadFolder) {
       setSettings({ ...settings, downloadFolder: "" });
       chrome.storage.sync.set({ downloadFolder: "" });
     }

@@ -1,5 +1,4 @@
 import { DEFAULT_BLACKLISTED_DOMAINS, DEFAULT_SETTINGS } from "./shared.js";
-import { hasForbiddenFolder } from "./src/shared/utils.js";
 
 const CAPTURE_TYPES = ["jpg", "png", "webp"];
 const STATUS_CLEAR_MS = 2500;
@@ -51,8 +50,6 @@ function syncControlStyle() {
 
 function saveOptions(event) {
   event?.preventDefault();
-  const requestedFolder = get("folder").value.trim();
-  const folder = hasForbiddenFolder(requestedFolder) ? "" : requestedFolder;
   const minWidth = Number.parseInt(get("minWidth").value, 10);
   const switches = Object.fromEntries(
     Object.entries(SWITCHES).map(([key, id]) => [key, get(id).checked]),
@@ -62,7 +59,7 @@ function saveOptions(event) {
     {
       ...switches,
       buttonPosition: get("position").value,
-      downloadFolder: folder,
+      downloadFolder: "",
       useContextMenu: get("useContextMenu").checked,
       captureType: get("captureType").value,
       blacklistedDomains,
@@ -73,7 +70,6 @@ function saveOptions(event) {
         setStatus(`Could not save: ${chrome.runtime.lastError.message}`, { tone: "error" });
         return;
       }
-      get("folder").value = folder;
       setDirty(false);
       setStatus("Settings saved.", { tone: "success" });
     },
@@ -81,14 +77,12 @@ function saveOptions(event) {
 }
 
 function restoreOptions() {
-  chrome.storage.sync.remove("maxConcurrentDownloads");
+  chrome.storage.sync.remove(["maxConcurrentDownloads", "downloadFolder"]);
   chrome.storage.sync.get(DEFAULT_SETTINGS, (items) => {
-    const folder = hasForbiddenFolder(items.downloadFolder) ? "" : items.downloadFolder;
     Object.entries(SWITCHES).forEach(([key, id]) => {
       get(id).checked = Boolean(items[key] ?? DEFAULT_SETTINGS[key]);
     });
     get("position").value = items.buttonPosition;
-    get("folder").value = folder;
     get("useContextMenu").checked = items.useContextMenu === true;
     get("useHoverButtons").checked = items.useContextMenu !== true;
     get("captureType").value = CAPTURE_TYPES.includes(items.captureType)
@@ -99,9 +93,6 @@ function restoreOptions() {
     renderBlacklist();
     syncControlStyle();
     setDirty(false);
-    if (folder !== items.downloadFolder) {
-      chrome.storage.sync.set({ downloadFolder: "" });
-    }
   });
 }
 

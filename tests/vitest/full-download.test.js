@@ -488,6 +488,79 @@ describe("full media download contract", () => {
     vi.advanceTimersByTime(60_000);
     expect(revokeSpy).toHaveBeenCalledWith(createdUrls[0].url);
   });
+
+  it("uses showSaveFilePicker for anchor saves when Save As is on to avoid (1) suffixes", async () => {
+    settings.downloadFolder = "";
+    settings.showSaveAs = true;
+    const image = createImage(
+      { srcset: "https://cdn.test/img/epwuvlK0BA5.jpg 1200w" },
+      { src: "https://cdn.test/img/epwuvlK0BA5.jpg" },
+    );
+    const fetchedBlob = new Blob(["image-bytes"], { type: "image/jpeg" });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ blob: async () => fetchedBlob }));
+    const write = vi.fn().mockResolvedValue(undefined);
+    const close = vi.fn().mockResolvedValue(undefined);
+    const showSaveFilePicker = vi.fn().mockResolvedValue({
+      createWritable: vi.fn().mockResolvedValue({ write, close, abort: vi.fn() }),
+    });
+    vi.stubGlobal("showSaveFilePicker", showSaveFilePicker);
+    const clicked = [];
+    const origClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      clicked.push({ href: this.href, download: this.download });
+    };
+    installChromeRuntime((message, callback) => {
+      callback({
+        ok: true,
+        anchor: { href: "data:image/jpeg;base64,AAA", filename: "epwuvlK0BA5.jpg" },
+      });
+    });
+
+    try {
+      await downloadMedia(image);
+    } finally {
+      HTMLAnchorElement.prototype.click = origClick;
+    }
+
+    expect(showSaveFilePicker).toHaveBeenCalledWith({
+      id: "imd-save",
+      suggestedName: "epwuvlK0BA5.jpg",
+    });
+    expect(write).toHaveBeenCalledWith(fetchedBlob);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(clicked).toEqual([]);
+  });
+
+  it("does not fall back to anchor download when the user cancels showSaveFilePicker", async () => {
+    settings.downloadFolder = "";
+    settings.showSaveAs = true;
+    const image = createImage({}, { src: "https://cdn.test/img/photo.jpg" });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ blob: async () => new Blob(["x"]) }));
+    vi.stubGlobal(
+      "showSaveFilePicker",
+      vi.fn().mockRejectedValue(Object.assign(new Error("aborted"), { name: "AbortError" })),
+    );
+    const clicked = [];
+    const origClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      clicked.push(this.download);
+    };
+    installChromeRuntime((message, callback) => {
+      callback({
+        ok: true,
+        anchor: { href: "data:image/jpeg;base64,AAA", filename: "photo.jpg" },
+      });
+    });
+
+    try {
+      await downloadMedia(image);
+    } finally {
+      HTMLAnchorElement.prototype.click = origClick;
+    }
+
+    expect(clicked).toEqual([]);
+    expect(showToast).not.toHaveBeenCalledWith("Image download started.");
+  });
 });
 
 describe("downloadBlobFile contract", () => {
