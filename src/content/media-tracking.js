@@ -75,7 +75,7 @@ export const mediaResizeObserver = new ResizeObserver((entries) => {
     if (visibleMedia.has(target) && group?.classList.contains("imd-show")) {
       const rect = target.getBoundingClientRect();
       const width = group.offsetWidth || 86;
-      const height = group.offsetHeight || 40;
+      const height = group.offsetHeight || 46;
       const gap = 10;
       const { top, left } = computeActionGroupPosition(
         rect,

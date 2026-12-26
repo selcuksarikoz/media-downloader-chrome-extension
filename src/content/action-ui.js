@@ -218,7 +218,7 @@ export function positionActionGroup(group, media) {
   attachActionGroup(group);
   const rect = getActionRect(media);
   const width = group.offsetWidth || 86;
-  const height = group.offsetHeight || 40;
+  const height = group.offsetHeight || 46;
   const gap = 10;
   const { top, left } = computeActionGroupPosition(
     rect,

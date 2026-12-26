@@ -11,28 +11,44 @@ $imd-accent-hover: #1d4ed8;
 $imd-accent-error: #dc2626;
 $imd-accent-error-hover: #b91c1c;
 
+// Palette, radii, spacing and type mirror the Options page tokens
+// (src/styles/_options-page.scss) and popup.css, so every surface of the
+// extension speaks one design language. Change them together.
 $imd-panel-bg: rgba(255, 255, 255, 0.97);
-$imd-btn-bg: rgba(240, 240, 240, 0.92);
-$imd-btn-bg-hover: rgba(220, 220, 220, 0.95);
-$imd-border: rgba(0, 0, 0, 0.12);
-$imd-text: #1f2328;
-$imd-text-muted: #656d76;
-$imd-text-subtle: rgba(0, 0, 0, 0.6);
+$imd-btn-bg: rgba(244, 244, 245, 0.92);
+$imd-btn-bg-hover: rgba(228, 228, 231, 0.95);
+$imd-border: rgba(24, 24, 27, 0.12);
+$imd-text: #18181b;
+$imd-text-muted: #66666e;
+$imd-text-subtle: rgba(24, 24, 27, 0.6);
 
-$imd-radius-panel: 12px;
-$imd-radius-button: 12px;
-$imd-radius-control: 6px;
-$imd-radius-small: 4px;
-// Pill radius for the horizontal context menu (half its rendered height).
-$imd-radius-pill: 26px;
+$imd-font:
+  system-ui,
+  -apple-system,
+  BlinkMacSystemFont,
+  "Segoe UI",
+  Roboto,
+  "Helvetica Neue",
+  sans-serif;
 
 $imd-shadow:
   0 2px 8px rgba(0, 0, 0, 0.12),
   0 1px 3px rgba(0, 0, 0, 0.08);
 
-$imd-btn-size: 40px;
-$imd-icon-size: 24px;
-$imd-gap: 6px;
+$imd-btn-size: 36px;
+$imd-icon-size: 20px;
+// 4px spacing scale, shared with the popup and Options page.
+$imd-gap: 4px;
+
+// Radius scale: controls 6px, panels 10px (Options: --opt-radius-control,
+// --opt-radius; popup: --radius). Buttons are controls.
+$imd-radius-small: 4px;
+$imd-radius-control: 6px;
+$imd-radius-panel: 10px;
+$imd-radius-button: $imd-radius-control;
+// The context menu wraps buttons with `$imd-gap` padding and a 1px border, so
+// its radius is the button radius plus that inset: corners stay concentric.
+$imd-radius-menu: $imd-radius-button + $imd-gap + 1px;
 
 // z-index layers
 $imd-z-action: 999;
@@ -68,17 +84,26 @@ $imd-z-menu: 10000;
   appearance: none;
 }
 
+// Shared action toolbar: a panel surface wrapping `.imd-action-btn`s with a
+// `$imd-gap` inset, so its corners stay concentric with the buttons'
+// (context menu and lightbox actions).
+@mixin imd-action-toolbar {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: $imd-gap;
+  margin: 0;
+  padding: $imd-gap;
+  @include imd-panel($imd-radius-menu);
+}
+
+// Hover controls, context menu and lightbox share one toolbar look: the
+// same container and buttons; only the set of applicable actions differs.
 .imd-action-group {
   position: fixed;
   inset: auto;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
   z-index: $imd-z-action;
-  display: flex !important;
-  flex-direction: row !important;
-  gap: $imd-gap;
+  @include imd-action-toolbar;
   opacity: 0;
   pointer-events: none;
 
@@ -92,13 +117,7 @@ $imd-z-menu: 10000;
   position: fixed;
   inset: auto;
   z-index: $imd-z-menu;
-  display: flex !important;
-  flex-direction: row !important;
-  align-items: center;
-  gap: $imd-gap;
-  margin: 0;
-  padding: $imd-gap;
-  @include imd-panel($imd-radius-pill);
+  @include imd-action-toolbar;
   opacity: 0;
   transform: scale(0.96);
   transform-origin: top left;
@@ -139,7 +158,9 @@ $imd-z-menu: 10000;
   svg {
     width: $imd-icon-size;
     height: $imd-icon-size;
-    fill: $imd-text !important;
+    color: $imd-text !important;
+    fill: none !important;
+    stroke: currentColor !important;
     pointer-events: none;
   }
 }
@@ -153,13 +174,10 @@ $imd-z-menu: 10000;
   align-items: center;
   height: 24px;
   padding: 0 8px;
-  border-radius: 8px;
-  background-color: rgba(0, 0, 0, 0.72);
+  border-radius: $imd-radius-control;
+  background-color: rgba(24, 24, 27, 0.72);
   color: rgba(255, 255, 255, 0.9);
-  font:
-    11px/1 system-ui,
-    -apple-system,
-    sans-serif;
+  font: 11px/1 $imd-font;
   letter-spacing: 0.02em;
   white-space: nowrap;
   user-select: none;
@@ -210,9 +228,7 @@ $imd-z-menu: 10000;
     padding: 16px;
     border: 0;
     @include imd-panel;
-    font:
-      13px/1.4 system-ui,
-      sans-serif;
+    font: 13px/1.4 $imd-font;
   }
 
   &-title {
@@ -363,9 +379,9 @@ $imd-z-menu: 10000;
 .imd-save-download,
 .imd-cancel-download {
   padding: 4px 8px;
-  border: 1px solid rgba(0, 0, 0, 0.15);
+  border: 1px solid $imd-border;
   border-radius: $imd-radius-control;
-  background: rgba(0, 0, 0, 0.05);
+  background: $imd-btn-bg;
   color: $imd-text;
   cursor: pointer;
   font: inherit;
@@ -563,8 +579,12 @@ $imd-z-menu: 10000;
 .imd-crop-btn.imd-active {
   background-color: $imd-accent !important;
 
+  &:hover {
+    background-color: $imd-accent-hover !important;
+  }
+
   svg {
-    fill: #fff !important;
+    color: #fff !important;
   }
 }
 
@@ -576,16 +596,15 @@ $imd-z-menu: 10000;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: $imd-gap * 2;
   // Keep the lightbox controls clickable above any toast.
   pointer-events: auto;
   z-index: $imd-z-menu + 1;
 }
 
+// One panel wrapping every lightbox action, same as the context menu.
 .imd-lightbox-actions-row {
-  display: flex !important;
-  flex-direction: row !important;
-  gap: 8px;
+  @include imd-action-toolbar;
 }
 
 .imd-toast {
@@ -600,7 +619,7 @@ $imd-z-menu: 10000;
   border: 1px solid $imd-border;
   color: $imd-text;
   font-size: 13px;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: $imd-font;
   text-align: center;
   opacity: 0;
   pointer-events: none;
@@ -616,35 +635,39 @@ $imd-z-menu: 10000;
   transform: translate(-50%, 0);
 }
 
-// Keep a toast clear of the 40px lightbox action row at bottom: 20px.
+// Keep a toast clear of the lightbox action toolbar at bottom: 20px
+// (button height plus the toolbar's gap padding and 1px border, both sides).
 .imd-toast.imd-toast-lightbox {
-  bottom: calc(20px + 40px + 16px);
+  bottom: calc(20px + #{$imd-btn-size + 2 * ($imd-gap + 1px)} + 16px);
 }
 
 // ---------------------------------------------------------------------------
 // Dark theme overrides
 // ---------------------------------------------------------------------------
 @media (prefers-color-scheme: dark) {
-  $imd-accent: #58a6ff;
-  $imd-accent-hover: #79c0ff;
-  $imd-accent-error: #f85149;
-  $imd-accent-error-hover: #ff6961;
+  $imd-accent: #3b82f6;
+  $imd-accent-hover: #2f6fdc;
+  $imd-accent-error: #f87171;
+  $imd-accent-error-hover: #ef4444;
 
-  $imd-panel-bg: rgba(22, 27, 34, 0.97);
-  $imd-btn-bg: rgba(33, 38, 45, 0.92);
-  $imd-btn-bg-hover: rgba(48, 54, 61, 0.95);
-  $imd-border: rgba(240, 246, 252, 0.1);
-  $imd-text: #e6edf3;
-  $imd-text-muted: #8b949e;
-  $imd-text-subtle: rgba(230, 237, 243, 0.7);
+  $imd-panel-bg: rgba(26, 26, 29, 0.97);
+  $imd-btn-bg: rgba(32, 32, 36, 0.92);
+  $imd-btn-bg-hover: rgba(42, 42, 47, 0.95);
+  $imd-border: rgba(236, 236, 239, 0.12);
+  $imd-text: #ececef;
+  $imd-text-muted: #a0a0a8;
+  $imd-text-subtle: rgba(236, 236, 239, 0.7);
 
   $imd-shadow:
     0 2px 8px rgba(0, 0, 0, 0.3),
     0 1px 3px rgba(0, 0, 0, 0.2);
 
-  .imd-context-menu {
+  .imd-action-group,
+  .imd-context-menu,
+  .imd-lightbox-actions-row {
     background: $imd-panel-bg;
     border-color: $imd-border;
+    box-shadow: $imd-shadow;
     color: $imd-text;
   }
 
@@ -660,7 +683,16 @@ $imd-z-menu: 10000;
     }
 
     svg {
-      fill: $imd-text !important;
+      color: $imd-text !important;
+    }
+  }
+
+  // Re-assert the accent after the dark `.imd-action-btn:hover` above.
+  .imd-crop-btn.imd-active {
+    background-color: $imd-accent !important;
+
+    &:hover {
+      background-color: $imd-accent-hover !important;
     }
   }
 

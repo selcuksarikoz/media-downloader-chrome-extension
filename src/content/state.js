@@ -29,6 +29,8 @@ export const mediaHoverListeners = new WeakMap();
 export const instagramNativeControlState = new WeakMap();
 export const instagramImageCandidatesByAsset = new Map();
 export const instagramPostImageRequests = new Map();
+// Popup thumbnail per video element: { src, url } so a source change re-derives it.
+export const popupVideoThumbnails = new WeakMap();
 export const videoTrimRecordings = new Map();
 export const blobJobIntent = new Map();
 export const finalizingBlobJobIds = new Set();

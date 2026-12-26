@@ -1,29 +1,30 @@
 /**
- * Static SVG icon markup for the popup. Every icon is a 16px, 1.5px-stroke
- * outline that inherits `currentColor`, so state colours come from CSS only.
+ * Static SVG icon markup for the popup, from Lucide (https://lucide.dev, ISC
+ * license). Every icon is a 24-unit outline that inherits `currentColor`, so
+ * state colours come from CSS only.
  */
 
 const svg = (body, size = 16) =>
-  `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
+  `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
 
 export const ICONS = {
-  download: svg('<path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/>'),
-  cancel: svg(
-    '<rect x="4.5" y="4.5" width="7" height="7" rx="1.25" fill="currentColor" stroke="none"/>',
+  download: svg(
+    '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
   ),
-  remove: svg('<path d="m5 5 6 6M11 5l-6 6"/>', 14),
-  check: svg('<path d="m3.5 8.5 3 3 6-7"/>'),
-  retry: svg('<path d="M2.75 8a5.25 5.25 0 1 0 1.6-3.77"/><path d="M2.5 2.5v3h3"/>'),
+  cancel: svg('<rect width="12" height="12" x="6" y="6" rx="2" fill="currentColor" stroke="none"/>'),
+  remove: svg('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 14),
+  check: svg('<path d="M20 6 9 17l-5-5"/>'),
+  retry: svg('<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>'),
   video: svg(
-    '<rect x="1.75" y="3.25" width="12.5" height="9.5" rx="1.5"/><path d="m6.75 6 3 2-3 2Z"/>',
+    '<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
     18,
   ),
   image: svg(
-    '<rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5"/><circle cx="5.5" cy="6.25" r="1"/><path d="m14.25 10.5-3.5-3.5-7 6.25"/>',
+    '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
     18,
   ),
   audio: svg(
-    '<path d="M6 12V3.5l7-1.25V10.5"/><circle cx="4.25" cy="12" r="1.75"/><circle cx="11.25" cy="10.5" r="1.75"/>',
+    '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
     18,
   ),
 };

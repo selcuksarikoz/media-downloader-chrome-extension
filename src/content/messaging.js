@@ -15,6 +15,7 @@ import { refreshMediaActionState } from "./action-ui.js";
 import { showToast } from "./toast.js";
 import { isInstagramPage } from "./utils.js";
 import { getInstagramReelLink } from "./instagram.js";
+import { getVideoThumbnail } from "./video-thumbnail.js";
 
 chrome.runtime.onMessage.addListener((message) => {
   if (message?.action === "independentMuxResult" && message.muxId) {
@@ -164,7 +165,6 @@ export function getPopupMediaList() {
         }
       } catch {}
     }
-    const poster = video.poster || "";
     const downloadStatus = popupVideoStatuses.get(videoId);
 
     // Try to get a better title for Instagram
@@ -196,7 +196,7 @@ export function getPopupMediaList() {
       duration: Number.isFinite(video.duration) ? video.duration : 0,
       width: video.videoWidth || 0,
       height: video.videoHeight || 0,
-      poster: /^(?:https?:|data:image\/)/i.test(poster) ? poster : "",
+      poster: getVideoThumbnail(video),
       active: activeBlobJobIds.has(videoId) || activeDirectDownloadIds.has(videoId),
       playing: !video.paused && !video.ended,
       downloadStatus,
