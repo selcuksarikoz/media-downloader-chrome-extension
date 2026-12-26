@@ -214,6 +214,9 @@ export function createLightboxCropController(options) {
     }
   }
 
+  const hasSelection = () =>
+    cropActive && (cropRect.x > 0 || cropRect.y > 0 || cropRect.w < 1 || cropRect.h < 1);
+
   return {
     start,
     cancel,
@@ -222,6 +225,7 @@ export function createLightboxCropController(options) {
     showOverlay: showCropOverlay,
     hideOverlay: hideCropOverlay,
     isActive: () => cropActive,
+    hasSelection,
     refreshInfo: updateCropInfo,
   };
 }

@@ -184,13 +184,16 @@ export async function openLightbox(media, url, downloadUrl, options = {}) {
     actions.querySelector(".imd-down-btn").addEventListener("click", async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (crop?.isActive()) {
+      if (crop?.hasSelection()) {
         crop.save();
         return;
       }
       e.currentTarget.disabled = true;
-      // Use the original media element for consistent URL resolution (fixes format mismatch)
-      const downloadPromise = downloadMedia(media, mediaUrl);
+      // Captured video frames open the lightbox with the source <video> element;
+      // pass the lightbox <img> so downloadMedia saves the frame image instead
+      // of starting a blob video download.
+      const downloadTarget = media.tagName === "IMG" ? media : img;
+      const downloadPromise = downloadMedia(downloadTarget, mediaUrl);
       // Do not keep a full-page overlay mounted while Chrome accepts the
       // download. Owned blob URLs remain valid for the cleanup grace period.
       close();
@@ -208,7 +211,7 @@ export async function openLightbox(media, url, downloadUrl, options = {}) {
       previewBtn.disabled = true;
       try {
         let previewPromise;
-        if (crop.isActive()) {
+        if (crop.hasSelection()) {
           const { blob } = await crop.exportImage();
           const dataUrl = await readBlobAsDataUrl(blob);
           previewPromise = previewMedia(img, dataUrl);
@@ -231,7 +234,7 @@ export async function openLightbox(media, url, downloadUrl, options = {}) {
       copyBtn.disabled = true;
       try {
         let copiedType;
-        if (crop.isActive()) {
+        if (crop.hasSelection()) {
           const cropBlobPromise = crop.exportImage().then(({ blob }) => blob);
           copiedType = await copyBlobToClipboard(cropBlobPromise);
         } else {

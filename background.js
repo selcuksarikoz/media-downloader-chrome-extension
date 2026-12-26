@@ -1,5 +1,5 @@
 import { handleBlobStoreAction } from "./src/background/blob-store-actions.js";
-import { buildBrowserDownloadOptions } from "./src/background/download-options.js";
+import { buildBrowserDownloadOptions, hasUrlBasename } from "./src/background/download-options.js";
 import {
   canFetchWithReferrer,
   fetchMediaWithReferrer,
@@ -737,12 +737,14 @@ async function downloadMedia({ url, folder, saveAs, mediaType, videoId }, tabId)
     throw new TypeError("Download URL must be a non-empty string.");
   }
   let filename = getFilenameFromUrl(url, mediaType);
+  let hasFolder = false;
 
   if (typeof folder === "string") {
     folder = folder.trim().replace(/^[/\\]+|[/\\]+$/g, "");
     if (folder && !hasForbiddenFolder(folder)) {
       filename = `${folder}/${filename}`;
       saveAs = false;
+      hasFolder = true;
     }
   }
 
@@ -755,7 +757,12 @@ async function downloadMedia({ url, folder, saveAs, mediaType, videoId }, tabId)
     }
   }
 
-  return startBrowserDownload({ url, filename, saveAs }, tabId, videoId);
+  // Only pass `filename` for direct downloads when a subfolder is configured
+  // or the URL has no basename of its own. Supplying `filename` on a normal
+  // HTTP(S) URL forces Chromium/Brave's Save As dialog back to Downloads even
+  // when the browser's own "Ask where to save" setting is enabled.
+  const downloadFilename = hasFolder || !hasUrlBasename(url) ? filename : undefined;
+  return startBrowserDownload({ url, filename: downloadFilename, saveAs }, tabId, videoId);
 }
 
 /**

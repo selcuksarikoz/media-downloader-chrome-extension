@@ -221,4 +221,59 @@ describe("lightbox preview and copy actions with crop", () => {
     expect(previewBtn.disabled).toBe(false);
     expect(document.querySelector(".imd-lightbox-overlay")).toBe(overlay);
   });
+
+  it("downloads the original image via downloadMedia when crop has not been adjusted", async () => {
+    const media = document.createElement("img");
+    media.alt = "Sample";
+    await openLightbox(media, SOURCE_URL);
+    const overlay = document.querySelector(".imd-lightbox-overlay");
+    const img = overlay.querySelector(".imd-lightbox-image");
+    Object.defineProperty(img, "naturalWidth", { configurable: true, value: 1000 });
+    Object.defineProperty(img, "naturalHeight", { configurable: true, value: 500 });
+    Object.defineProperty(img, "complete", { configurable: true, value: true });
+    img.dispatchEvent(new Event("load"));
+    mocks.downloadMedia.mockResolvedValue(undefined);
+
+    document.querySelector(".imd-lightbox-actions .imd-down-btn").click();
+
+    await vi.waitFor(() => {
+      expect(mocks.downloadMedia).toHaveBeenCalledWith(media, SOURCE_URL);
+    });
+    expect(mocks.buildCroppedImage).not.toHaveBeenCalled();
+    expect(mocks.downloadBlobFile).not.toHaveBeenCalled();
+  });
+
+  it("exports the cropped region on download when the crop handles were adjusted", async () => {
+    await openLoadedLightbox();
+    const croppedBlob = new Blob(["cropped"], { type: "image/jpeg" });
+    mocks.buildCroppedImage.mockResolvedValue({
+      blob: croppedBlob,
+      filename: "photo.jpg",
+      width: 500,
+      height: 250,
+    });
+    mocks.downloadBlobFile.mockResolvedValue(true);
+
+    document.querySelector(".imd-lightbox-actions .imd-down-btn").click();
+
+    await vi.waitFor(() => {
+      expect(mocks.downloadBlobFile).toHaveBeenCalledWith(croppedBlob, "photo.jpg", "", false);
+    });
+    expect(mocks.downloadMedia).not.toHaveBeenCalled();
+  });
+
+  it("passes the lightbox image element when downloading an uncropped captured video frame", async () => {
+    const video = document.createElement("video");
+    const frameBlobUrl = "blob:https://site.test/frame-1";
+    await openLightbox(video, CROPPED_DATA_URL, frameBlobUrl);
+    const overlay = document.querySelector(".imd-lightbox-overlay");
+    const img = overlay.querySelector(".imd-lightbox-image");
+    mocks.downloadMedia.mockResolvedValue(undefined);
+
+    document.querySelector(".imd-lightbox-actions .imd-down-btn").click();
+
+    await vi.waitFor(() => {
+      expect(mocks.downloadMedia).toHaveBeenCalledWith(img, frameBlobUrl);
+    });
+  });
 });

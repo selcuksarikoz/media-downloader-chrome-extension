@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { buildBrowserDownloadOptions } from "../../src/background/download-options.js";
+import {
+  buildBrowserDownloadOptions,
+  hasUrlBasename,
+} from "../../src/background/download-options.js";
 
 describe("buildBrowserDownloadOptions Save As contract", () => {
   it("omits filename when Save As is requested so the native dialog remembers its folder", () => {
@@ -73,5 +76,22 @@ describe("buildBrowserDownloadOptions Save As contract", () => {
         saveAs: false,
       }),
     ).not.toHaveProperty("filename");
+  });
+});
+
+describe("hasUrlBasename", () => {
+  it("recognizes HTTP(S) URLs that carry their own filename", () => {
+    expect(hasUrlBasename("https://cdn.test/img/photo.jpg?size=orig")).toBe(true);
+    expect(hasUrlBasename("https://cdn.test/img/a4zVKPSc8gT")).toBe(true);
+    expect(hasUrlBasename("http://cdn.test/clip.mp4")).toBe(true);
+  });
+
+  it("returns false for root paths, dot segments, and non-HTTP URLs", () => {
+    expect(hasUrlBasename("https://cdn.test/")).toBe(false);
+    expect(hasUrlBasename("https://cdn.test/?id=123")).toBe(false);
+    expect(hasUrlBasename("https://cdn.test/img/")).toBe(false);
+    expect(hasUrlBasename("blob:https://cdn.test/1234")).toBe(false);
+    expect(hasUrlBasename("data:image/png;base64,AAAA")).toBe(false);
+    expect(hasUrlBasename("")).toBe(false);
   });
 });
