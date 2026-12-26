@@ -163,7 +163,7 @@ async function refreshMedia() {
 
 function syncStatuses(items) {
   items.forEach((item) => {
-    if (item.downloadStatus) applyStatus(item.id, item.downloadStatus, false);
+    if (item.downloadStatus) applyStatus(item.id, item.downloadStatus);
   });
 }
 
@@ -491,7 +491,7 @@ chrome.downloads.onChanged.addListener((delta) => {
   }
 });
 
-function applyStatus(videoId, update, shouldRender = true) {
+function applyStatus(videoId, update) {
   reportedVideoIds.add(videoId);
   if (Number.isFinite(update.progress)) {
     const previous = itemProgress.get(videoId);

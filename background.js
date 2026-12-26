@@ -1,3 +1,4 @@
+import { handleBlobStoreAction } from "./src/background/blob-store-actions.js";
 import { buildBrowserDownloadOptions } from "./src/background/download-options.js";
 import {
   canFetchWithReferrer,
@@ -330,51 +331,17 @@ function handleStoreMessage(message, tabId) {
   if (!message?.jobId) return Promise.resolve();
   const jobId = message.jobId;
   const previous = jobQueues.get(jobId) || Promise.resolve();
-  const next = previous.then(() => handleStoreMessageNow(message, tabId));
+  const next = previous.then(() =>
+    handleBlobStoreAction(message, tabId, {
+      getJobMeta, putJobMeta, appendChunk, downloadJob, cancelJob, deleteJob,
+    }),
+  );
   const chained = next.catch(() => {});
   jobQueues.set(jobId, chained);
   chained.finally(() => {
     if (jobQueues.get(jobId) === chained) jobQueues.delete(jobId);
   });
   return next;
-}
-
-async function handleStoreMessageNow(message, tabId) {
-  const { jobId } = message;
-  if (message.action === "job-start") {
-    const meta = (await getJobMeta(jobId)) || {};
-    await putJobMeta({
-      jobId,
-      filename: message.filename || meta.filename || "",
-      folder: message.folder || meta.folder || "",
-      saveAs: message.saveAs === true || meta.saveAs === true,
-      tabId: Number.isInteger(tabId) ? tabId : meta.tabId,
-      status: "recording",
-      seq: meta.seq || 0,
-      finalBlob: meta.finalBlob || null,
-    });
-  } else if (message.action === "chunk") {
-    await appendChunk(jobId, message.blob);
-  } else if (message.action === "finalize") {
-    const meta = await getJobMeta(jobId);
-    // job-start always precedes finalize on the same port. Missing/canceled
-    // metadata means cancellation won the race, so a late final blob must be
-    // discarded instead of opening a save dialog.
-    if (!meta || meta.status !== "recording") return;
-    await putJobMeta({
-      jobId,
-      filename: message.filename || meta.filename || "",
-      folder: message.folder || meta.folder || "",
-      saveAs: message.saveAs === true || meta.saveAs === true,
-      tabId: Number.isInteger(tabId) ? tabId : meta.tabId,
-      status: "done",
-      seq: meta.seq || 0,
-      finalBlob: message.blob,
-    });
-    await downloadJob(jobId);
-  } else if (message.action === "cancel") {
-    await cancelJob(jobId);
-  }
 }
 
 function finalizeInterruptedJobs(jobIds) {

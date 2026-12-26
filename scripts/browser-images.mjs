@@ -31,7 +31,7 @@ export async function runImageChecks(ctx) {
     }
 
     // 2. Hover Preview opens an inactive tab next to the source tab.
-    const sourceCenter = await hoverMedia("#direct");
+    await hoverMedia("#direct");
     await clearToast();
     await page.locator(".imd-action-group.imd-show .imd-preview-btn").click();
     await waitToast("Preview opened.");
@@ -61,6 +61,7 @@ export async function runImageChecks(ctx) {
       await hoverMedia("#direct");
       await page.locator(".imd-action-group.imd-show .imd-lightbox-btn").click();
       await page.waitForSelector(".imd-lightbox-overlay .imd-lightbox-image", { timeout: 10000 });
+      await page.waitForFunction(() => !document.querySelector(".imd-action-group.imd-show"));
       await page.waitForFunction(() => {
         const image = document.querySelector(".imd-lightbox-image");
         return image?.complete && image.naturalWidth === 1000 && Boolean(document.querySelector(".imd-crop-rect"));
@@ -283,7 +284,7 @@ export async function runImageChecks(ctx) {
     check("settings transition: hover preview button hides and restores live", hoverPreviewHidden === true && hoverPreviewShown);
     await setSettings({ buttonPosition: "bottom-left" });
     await sleep(100);
-    const directCenter = await hoverMedia("#direct");
+    await hoverMedia("#direct");
     const positionMetrics = await page.evaluate(() => {
       const group = document.querySelector(".imd-action-group.imd-show")?.getBoundingClientRect();
       const image = document.querySelector("#direct")?.getBoundingClientRect();

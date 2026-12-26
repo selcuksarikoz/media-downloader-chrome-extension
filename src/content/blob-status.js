@@ -27,7 +27,7 @@ import { isSandboxedDocument } from "./page-context.js";
 import { cancelLocalMux } from "./blob-mux.js";
 import { showToast } from "./toast.js";
 import { TRIM_ICON, STOP_ICON } from "./constants.js";
-import { refreshMediaActionState } from "./action-ui.js";
+import { raiseVisibleActionGroups, refreshMediaActionState } from "./action-ui.js";
 import { setDownloadButtonsBusy } from "./blob-button-state.js";
 import { createDownloadStepList } from "./download-steps.js";
 
@@ -273,6 +273,7 @@ function updateBlobDownloadPanel(videoId, status, message, progress, { direct = 
   if (typeof blobDownloadStack.showPopover === "function") {
     if (!blobDownloadStack.matches(":popover-open")) {
       blobDownloadStack.showPopover();
+      raiseVisibleActionGroups();
     }
   }
 

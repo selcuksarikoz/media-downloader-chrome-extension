@@ -82,6 +82,12 @@ export function openContextMenu(media, x, y, linkEl) {
   setContextMenuEl(menu);
   setContextMenuMedia(media);
 
+  // Download panels use the browser's top layer. The menu must join it too,
+  // otherwise a visible Save button can be covered by an active job panel.
+  if (typeof menu.showPopover === "function") {
+    menu.popover = "manual";
+    menu.showPopover();
+  }
   positionContextMenu(menu, x, y);
   requestAnimationFrame(() => menu.classList.add("imd-context-menu-open"));
 }

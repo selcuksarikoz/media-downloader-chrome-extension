@@ -1,0 +1,39 @@
+{
+  "assets": [
+    {
+      "file": "promo-small-440x280.png",
+      "width": 440,
+      "height": 280
+    },
+    {
+      "file": "promo-marquee-1400x560.png",
+      "width": 1400,
+      "height": 560
+    },
+    {
+      "file": "store-icon-128.png",
+      "width": 128,
+      "height": 128
+    },
+    {
+      "file": "01-image-tools-1280x800.png",
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "file": "02-full-resolution-crop-1280x800.png",
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "file": "03-right-click-menu-1280x800.png",
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "file": "04-video-tools-1280x800.png",
+      "width": 1280,
+      "height": 800
+    }
+  ]
+}

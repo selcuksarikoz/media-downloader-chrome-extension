@@ -14,7 +14,7 @@
   "ignorePatterns": ["dist/**", "*.map", "bun.lock", "package-lock.json"],
   "overrides": [
     {
-      "files": ["build.mjs", "vite.config.ts", "tests/**/*.mjs"],
+      "files": ["build.mjs", "vite.config.ts", "tests/**/*.mjs", "scripts/**/*.mjs"],
       "env": {
         "node": true
       }

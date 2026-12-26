@@ -10,7 +10,8 @@
     "test": "vitest run && node --test tests/*.test.mjs",
     "test:vitest": "vitest run",
     "test:node": "node --test tests/*.test.mjs",
-    "test:browser": "node scripts/browser-smoke.mjs"
+    "test:browser": "node scripts/browser-smoke.mjs",
+    "store:assets": "node scripts/store-assets.mjs"
   },
   "dependencies": {
     "@ffmpeg/core": "^0.12.10"

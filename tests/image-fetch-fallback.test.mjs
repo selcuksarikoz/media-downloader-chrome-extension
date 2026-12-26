@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-let calls = [];
 let messages = [];
 let portHandler = null;
 let fetchResults = [];
@@ -35,7 +34,6 @@ globalThis.fetch = async () => {
 const { fetchImageBlob } = await import("../src/content/media-fetch.js");
 
 test("page fetch is used directly when CORS allows it", async () => {
-  calls = [];
   messages = [];
   fetchResults = [{ ok: true, blob: async () => "page-blob" }];
 

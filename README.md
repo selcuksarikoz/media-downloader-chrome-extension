@@ -58,9 +58,9 @@ Use the extension only for media that you own or have permission to save.
   Background downloads fall back to a data URL when blob URLs are unavailable
   in the service worker context. **Save Now** stops an active collection or
   recording pass and saves the valid media collected so far.
-- Preview is an image action. Videos use **Capture Frame** or **Copy Frame**, so
-  Blob and MediaSource videos never open a source URL or Base64 page as a video
-  preview.
+- **Preview** opens the highest-resolution image, or the current video frame,
+  in a new inactive tab next to the source. Video frames use the configured
+  JPG/PNG/WebP capture format, including Blob and MediaSource videos.
 - The capture button captures the video's current frame and opens it in the
   in-page image lightbox. It does not start a video recording.
 - The **Trim** button (scissors icon) starts a video segment at the current
@@ -70,8 +70,8 @@ Use the extension only for media that you own or have permission to save.
   can continue briefly after the end point is locked. Trim output preserves the
   source resolution and frame rate; full downloads keep the original media data.
 - The **Copy** button (clipboard icon) copies images in highest resolution and
-  video current frames using the selected frame capture format so you can paste
-  them directly into any application.
+  video current frames in a clipboard-supported image format so you can paste
+  them directly into other applications.
 - DRM-protected media is not supported.
 
 ## Right-click Context Menu
@@ -82,12 +82,12 @@ in the settings.
 
 - Right-clicking an image or video opens a floating, pill-shaped menu with the
   same applicable circular actions that normally appear on hover. Preview and
-  full-size lightbox actions are for images; Capture Frame, Picture-in-Picture,
-  and Trim are for videos.
+  full-size lightbox actions are available for images; Preview also captures the
+  current video frame. Capture Frame, Picture-in-Picture, and Trim are for videos.
 - Right-clicking a link that wraps media shows an "Open link in new tab" button at
   the top of the menu, opening the link in a background tab.
 - The menu respects the same visibility rules as the hover buttons (for example,
-  image Preview follows its setting and PiP only shows when supported).
+  Preview follows its setting and PiP only shows when supported).
 - The custom media menu suppresses Chrome's native context menu only for the
   tracked media that was right-clicked.
 - The menu closes on outside click, `Escape`, scroll, resize, or when the window
@@ -131,6 +131,20 @@ bun run build
 ```
 
 After rebuilding, reload the extension from `chrome://extensions`.
+
+## Release checks and store images
+
+```sh
+npm run lint
+npm test
+npm run build
+npm run test:browser
+npm run store:assets
+```
+
+The browser suite uses a temporary Chrome profile and local media fixtures.
+See [store assets](store/README.md) for the upload-ready images and regeneration
+instructions.
 
 ## Privacy Policy
 

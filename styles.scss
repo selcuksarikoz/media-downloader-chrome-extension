@@ -238,6 +238,7 @@ body.options-page {
 
 .imd-context-menu {
   position: fixed;
+  inset: auto;
   z-index: $imd-z-menu;
   display: flex !important;
   flex-direction: row !important;

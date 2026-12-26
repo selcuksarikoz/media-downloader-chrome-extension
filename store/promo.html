@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Media Downloader — Store artwork</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #171723;
+        color: #fff;
+        font-family: "Avenir Next", Avenir, system-ui, sans-serif;
+      }
+      main {
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        align-items: center;
+        padding: 58px 72px;
+        gap: 68px;
+        overflow: hidden;
+      }
+      .copy {
+        flex: 1;
+        position: relative;
+        z-index: 1;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        font-size: 24px;
+        font-weight: 600;
+      }
+      .brand img {
+        width: 64px;
+        height: 64px;
+      }
+      h1 {
+        margin: 28px 0 22px;
+        font-size: 64px;
+        line-height: 1.04;
+        letter-spacing: -2.6px;
+        font-weight: 650;
+      }
+      p {
+        margin: 0;
+        color: #c6c6d3;
+        font-size: 20px;
+        line-height: 1.6;
+      }
+      .accent {
+        color: #ff6c87;
+      }
+      .art {
+        width: 530px;
+        height: 370px;
+        border: 1px solid #ffffff20;
+        border-radius: 22px;
+        overflow: hidden;
+        position: relative;
+        box-shadow: 0 25px 80px #0005;
+      }
+      .art > img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .caption {
+        position: absolute;
+        bottom: 0;
+        inset-inline: 0;
+        background: #171723e8;
+        padding: 20px 24px;
+        font-size: 16px;
+      }
+      @media (max-width: 600px) {
+        main {
+          padding: 23px 28px;
+          gap: 0;
+        }
+        .brand {
+          font-size: 18px;
+          gap: 9px;
+        }
+        .brand img {
+          width: 42px;
+          height: 42px;
+        }
+        h1 {
+          font-size: 42px;
+          letter-spacing: -1.5px;
+          margin: 17px 0 14px;
+        }
+        p {
+          font-size: 14px;
+        }
+        .art {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="copy">
+        <div class="brand"><img decoding="async" src="/icon.svg" alt="" />Media Downloader</div>
+        <h1>Keep the image.<br /><span class="accent">Save the moment.</span></h1>
+        <p>Download · Trim · Crop · Copy<br />Image and video tools, right on the page.</p>
+      </div>
+      <div class="art">
+        <img decoding="async" src="/alpine.svg" alt="Original alpine lake illustration" />
+        <div class="caption">From the full picture to a single frame.</div>
+      </div>
+    </main>
+  </body>
+</html>

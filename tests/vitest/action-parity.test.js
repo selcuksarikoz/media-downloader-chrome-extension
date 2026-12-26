@@ -1,15 +1,28 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it } from "vitest";
-import { buildMediaActionButtons, updatePreviewButtonVisibility } from "../../src/content/action-ui.js";
+import { buildMediaActionButtons, showActionGroup, updatePreviewButtonVisibility } from "../../src/content/action-ui.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
-import { mediaControls, setContextMenuEl, setContextMenuMedia, setSettings } from "../../src/content/state.js";
+import { mediaControls, setContextMenuEl, setContextMenuMedia, setLightboxOpen, setSettings, visibleMedia } from "../../src/content/state.js";
 
 beforeEach(() => {
   document.body.innerHTML = "";
   mediaControls.clear();
+  setLightboxOpen(false);
   setContextMenuEl(null);
   setContextMenuMedia(null);
   setSettings({ ...DEFAULT_SETTINGS });
+});
+
+it("keeps page hover actions hidden while the lightbox owns the interaction", () => {
+  const media = document.createElement("img");
+  const group = document.createElement("div");
+  group.className = "imd-action-group imd-show";
+  document.body.append(media, group);
+  visibleMedia.add(media);
+  setLightboxOpen(true);
+  showActionGroup(group, media);
+  expect(group.classList.contains("imd-show")).toBe(false);
+  setLightboxOpen(false);
 });
 
 it.each(["https://example.test/clip.mp4", "blob:https://example.test/stream"])(

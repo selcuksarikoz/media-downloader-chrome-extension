@@ -243,7 +243,7 @@ function streamPageVideo(video, url) {
     const reelLink = getInstagramReelLink(video);
     if (reelLink) {
       const href = reelLink.getAttribute("href") || "";
-      const match = href.match(/(?:reel|reels|p)\/([^\/]+)/);
+      const match = href.match(/(?:reel|reels|p)\/([^/]+)/);
       if (match) {
         filename = `instagram-reel-${match[1]}.mp4`;
       } else {

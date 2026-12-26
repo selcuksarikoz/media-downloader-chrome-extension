@@ -132,6 +132,12 @@ window.addEventListener(BLOB_PERSIST_CHUNK_EVENT, (event) => {
   sendBlobStoreMessage({ action: "chunk", jobId: videoId, blob });
 });
 
+async function releaseCompletedMuxJob(videoId) {
+  if (!(await sendBlobStoreMessage({ action: "release", jobId: videoId }))) {
+    console.warn("[Media Downloader] Saved mux job storage could not be released.");
+  }
+}
+
 window.addEventListener(BLOB_MUX_EVENT, async (event) => {
   const { requestId, videoId, filename, tracks, startTime, duration } = event.detail || {};
   if (!requestId || !videoId || !tracks?.length) return;
@@ -140,6 +146,7 @@ window.addEventListener(BLOB_MUX_EVENT, async (event) => {
     if (canceledBlobJobs.has(videoId)) throw abortError();
     if (tracks.every((track) => track.url && !track.blob)) {
       await muxTracksIndependently(videoId, filename, tracks, startTime, duration);
+      await releaseCompletedMuxJob(videoId);
       response = { ok: true };
       window.dispatchEvent(
         new CustomEvent(BLOB_MUX_RESULT_EVENT, {
@@ -157,6 +164,7 @@ window.addEventListener(BLOB_MUX_EVENT, async (event) => {
       releaseMuxUrl(result.url);
       throw error;
     }
+    await releaseCompletedMuxJob(videoId);
     response = { ok: true };
   } catch (error) {
     response = {

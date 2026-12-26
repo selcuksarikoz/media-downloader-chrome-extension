@@ -2,7 +2,14 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
 export async function runVideoChecks(ctx) {
-  const { page, browser, worker, workerTarget, origin, crossOrigin, downloadDir, check, setSettings, sleep, hoverMedia, elementCenter, clearToast, waitToast, waitClipboard, clearDownloads, waitNewDownload } = ctx;
+  const { page, browser, worker, workerTarget, crossOrigin, downloadDir, check, setSettings, sleep, hoverMedia, elementCenter, clearToast, waitToast, waitClipboard, clearDownloads, waitNewDownload } = ctx;
+  await page.evaluate(() => {
+    window.trimRequests = [];
+    window.addEventListener("imd:mux-blob-tracks", event => {
+      const { videoId, startTime, duration } = event.detail;
+      window.trimRequests.push({ videoId, startTime, duration });
+    });
+  });
   const probe = (name) => JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_format", "-show_streams", "-of", "json", join(downloadDir, name)], { encoding: "utf8" }));
   const seek = async (id, time = 1.2) => {
     await page.evaluate(async (id, time) => {
@@ -110,7 +117,7 @@ export async function runVideoChecks(ctx) {
   await seek("mse-video", 2.4);
   await hoverMedia("#mse-video");
   await click(".imd-action-group.imd-show .imd-down-btn");
-  const full = await waitNewDownload(name => /\.mp4$/.test(name), 30000);
+  const full = await waitNewDownload(name => name.endsWith('.mp4'), 30000);
   const fullMeta = probe(full.name);
   const afterFull = await readState("mse-video");
   check("MediaSource full download contains complete six-second video at original resolution", Number(fullMeta.format.duration) >= 5.9 && fullMeta.streams[0].width === 640 && fullMeta.streams[0].height === 360, JSON.stringify(fullMeta.format.duration));
@@ -129,10 +136,19 @@ export async function runVideoChecks(ctx) {
     await sleep(700);
     await openMenu(id);
     check(`${id}: reopened menu shows Save trim and blocks conflicting download`, await page.evaluate(() => document.querySelector(".imd-context-menu .imd-trim-btn")?.title === "Save trim" && document.querySelector(".imd-context-menu .imd-down-btn")?.disabled));
+    const hit = await page.$eval(".imd-context-menu .imd-trim-btn", button => {
+      const rect = button.getBoundingClientRect();
+      const target = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      return { reachable: button.contains(target), target: target?.closest("button")?.className || target?.tagName };
+    });
+    check(`${id}: Save trim stays clickable above the download panel`, hit.reachable, JSON.stringify(hit));
+    const saveTime = await page.$eval(`#${id}`, video => video.currentTime);
     await click(".imd-context-menu .imd-trim-btn");
     const trim = await waitNewDownload(name => /^video-\d+\.mp4$/.test(name), 60000);
     const meta = probe(trim.name);
-    check(`${id}: trim saves a playable segment shorter than full source`, Number(meta.format.duration) > 0.3 && Number(meta.format.duration) < 4 && meta.streams.some(s => s.width === 640 && s.height === 360), meta.format.duration);
+    const request = await page.$eval(`#${id}`, video => window.trimRequests.findLast(item => item.videoId === video.dataset.imdCaptureId && Number.isFinite(item.duration)));
+    const duration = Number(meta.format.duration);
+    check(`${id}: trim saves the chosen segment at original resolution`, duration > 0.3 && duration < 4 && Math.abs(duration - (saveTime - 1)) < 0.5 && (!request || Math.abs(duration - request.duration) < 0.15) && meta.streams.some(s => s.width === 640 && s.height === 360), JSON.stringify({ duration, saveTime, request }));
     await openMenu(id);
     await page.waitForFunction(() => document.querySelector(".imd-context-menu .imd-trim-btn")?.title === "Trim from current time" && !document.querySelector(".imd-context-menu .imd-down-btn")?.disabled);
     check(`${id}: terminal status clears menu busy state`, true);
@@ -153,10 +169,10 @@ export async function runVideoChecks(ctx) {
   await sleep(300);
   const stored = await worker.evaluate(async () => {
     const db = await new Promise((resolve, reject) => { const r = indexedDB.open("imd-blob-store"); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
-    const counts = await Promise.all(["jobs", "chunks"].map(name => new Promise(resolve => { const r = db.transaction(name).objectStore(name).count(); r.onsuccess = () => resolve(r.result); })));
+    const counts = await Promise.all(["jobs", "chunks"].map(name => new Promise(resolve => { const r = db.transaction(name).objectStore(name).getAll(); r.onsuccess = () => resolve(r.result); })));
     db.close(); return counts;
   });
-  check("completed and canceled jobs clean persisted metadata and chunks", stored.every(n => n === 0), JSON.stringify(stored));
+  check("completed jobs and chunks cleared; only empty cancellation markers retained", stored[1].length === 0 && stored[0].every(job => job.status === "canceled" && job.seq === 0 && !job.finalBlob && !job.filename), JSON.stringify(stored));
 
   // Live menu setting changes, blacklist cleanup, and native-menu behavior.
   await openMenu("direct-video");

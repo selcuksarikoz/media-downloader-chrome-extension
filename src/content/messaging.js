@@ -13,7 +13,7 @@ import { processAllMedia } from "./media-tracking.js";
 import { downloadMedia } from "./media-download.js";
 import { refreshMediaActionState } from "./action-ui.js";
 import { showToast } from "./toast.js";
-import { isInstagramPage, isInstagramDirectVideoUrl } from "./utils.js";
+import { isInstagramPage } from "./utils.js";
 import { getInstagramReelLink } from "./instagram.js";
 
 chrome.runtime.onMessage.addListener((message) => {
@@ -159,7 +159,7 @@ export function getPopupMediaList() {
       const reelLink = getInstagramReelLink(video);
       if (reelLink) {
         const href = reelLink.getAttribute("href") || "";
-        const match = href.match(/(?:reel|reels|p)\/([^\/]+)/);
+        const match = href.match(/(?:reel|reels|p)\/([^/]+)/);
         if (match) title = `Reel: ${match[1]}`;
       } else {
         const caption = video.closest('[role="article"]')?.querySelector('h1, [data-testid="post-caption"]')?.textContent?.trim();

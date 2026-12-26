@@ -20,6 +20,7 @@ import {
   pendingVideoActionIds,
   videoTrimRecordings,
   finalizingBlobJobIds,
+  lightboxOpen,
 } from "./state.js";
 import { getActionRect } from "./instagram.js";
 import { computeActionGroupPosition } from "./action-position.js";
@@ -159,6 +160,10 @@ export function detachActionGroup(group) {
 }
 
 export function showActionGroup(group, media) {
+  if (lightboxOpen) {
+    hideActionGroup(group);
+    return;
+  }
   if (!media.isConnected) {
     return;
   }
@@ -173,11 +178,11 @@ export function showActionGroup(group, media) {
 
   attachActionGroup(group);
   if (
-    group.classList.contains("imd-video-portal") &&
     typeof group.showPopover === "function" &&
     !group.matches(":popover-open")
   ) {
     try {
+      group.popover = "manual";
       group.showPopover();
     } catch (error) {
       if (error.name !== "InvalidStateError") {
@@ -192,7 +197,6 @@ export function showActionGroup(group, media) {
 export function hideActionGroup(group) {
   group.classList.remove("imd-show");
   if (
-    group.classList.contains("imd-video-portal") &&
     typeof group.hidePopover === "function" &&
     group.matches(":popover-open")
   ) {
@@ -204,6 +208,16 @@ export function hideActionGroup(group) {
       }
     }
   }
+}
+
+/** Keep currently visible actions above a newly opened download popover. */
+export function raiseVisibleActionGroups() {
+  mediaControls.forEach((group) => {
+    if (group.classList.contains("imd-show") && group.matches(":popover-open")) {
+      group.hidePopover();
+      group.showPopover();
+    }
+  });
 }
 
 export function positionActionGroup(group, media) {

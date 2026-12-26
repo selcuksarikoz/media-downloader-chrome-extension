@@ -1,4 +1,5 @@
-import { lightboxOpen, setLightboxOpen } from "./state.js";
+import { lightboxOpen, mediaControls, setLightboxOpen } from "./state.js";
+import { hideActionGroup } from "./action-ui.js";
 import { DOWNLOAD_ICON, PREVIEW_ICON, CROP_ICON, COPY_ICON } from "./constants.js";
 import { showToast } from "./toast.js";
 import { downloadMedia, previewMedia } from "./media-download.js";
@@ -35,6 +36,7 @@ export async function openLightbox(media, url, downloadUrl, options = {}) {
   // repeated clicks can create multiple full-page overlays; closing one then
   // leaves an invisible overlay intercepting every page interaction.
   setLightboxOpen(true);
+  mediaControls.forEach(hideActionGroup);
   let overlay = null;
   let actions = null;
   let cleanup = null;

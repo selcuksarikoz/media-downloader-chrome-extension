@@ -12,7 +12,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { findChrome, createFixtures, buildHtml, startServer, parseImageDims } from "./browser-fixtures.mjs";
+import { findChrome, createFixtures, buildHtml, startServer } from "./browser-fixtures.mjs";
 import { runVideoChecks } from "./browser-video.mjs";
 import { runImageChecks } from "./browser-images.mjs";
 
@@ -20,10 +20,8 @@ const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");
 
 const results = [];
-let failures = 0;
 function check(name, condition, detail = "") {
   const ok = Boolean(condition);
-  if (!ok) failures++;
   results.push({ name, ok, detail });
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
 }
@@ -125,6 +123,16 @@ async function main() {
     await setSettings({ blacklistedDomains: [], showSaveAs: false });
 
     const page = await browser.newPage();
+    await page.evaluateOnNewDocument(() => {
+      window.imdSmokeEvents = [];
+      for (const type of ["blur", "scroll", "pointerdown", "click"]) {
+        window.addEventListener(type, event => {
+          window.imdSmokeEvents.push({ type, target: event.target?.className || event.target?.nodeName,
+            time: performance.now(), scrollY, menu: Boolean(document.querySelector(".imd-context-menu")) });
+          if (window.imdSmokeEvents.length > 40) window.imdSmokeEvents.shift();
+        }, true);
+      }
+    });
     page.on("pageerror", (error) => pageErrors.push(error.message));
     await page.goto(origin + "/");
     try {
@@ -267,10 +275,7 @@ async function main() {
         await sleep(250);
         return hoverMedia(selector);
       };
-      for (const [id, isBlob] of [
-        ["direct-video", false],
-        ["blob-video", true],
-      ]) {
+      for (const id of ["direct-video", "blob-video"]) {
         await hoverVideo(`#${id}`);
         const visibleTitles = await page.evaluate(() =>
           [...document.querySelectorAll(".imd-action-group.imd-show button")]
@@ -402,6 +407,7 @@ async function main() {
     const failedPage = pages.find((candidate) => candidate.url() === origin + "/");
     await mkdir(join(ROOT, "out"), { recursive: true });
     await failedPage?.screenshot({ path: join(ROOT, "out/browser-failure.png") });
+    console.error("Recent UI events:", await failedPage?.evaluate(() => window.imdSmokeEvents));
     console.error(await failedPage?.evaluate(() => [...document.querySelectorAll(".imd-action-group")].slice(0, 2).map(el => ({ cls: el.className, style: el.getAttribute("style"), css: {opacity: getComputedStyle(el).opacity, pointer: getComputedStyle(el).pointerEvents}, rect: el.getBoundingClientRect().toJSON() }))));
     throw error;
   } finally {
