@@ -17,6 +17,7 @@ import {
 } from "./media-tracking.js";
 import { updateAllButtonPositions, updatePreviewButtonVisibility } from "./action-ui.js";
 import { closeContextMenu } from "./context-menu.js";
+import { applySizeBadgeSetting } from "./media-size-badge.js";
 import "./action-visibility.js";
 import { initInstagramImageCandidates } from "./instagram-image-candidates.js";
 import { initInstagramPostImageUpgrade } from "./instagram-post-image.js";
@@ -52,6 +53,7 @@ function init() {
     });
     if (changes.buttonPosition) updateAllButtonPositions();
     if (changes.showPreviewButton) updatePreviewButtonVisibility();
+    if (changes.showSizeBadge) applySizeBadgeSetting();
     if (changes.showVideoControls) updateVideoControls();
     if (changes.blacklistedDomains) applyDomainAccess();
     if (changes.useContextMenu) {

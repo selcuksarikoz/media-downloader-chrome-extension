@@ -3,103 +3,269 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>Media Downloader Settings</title>
     <script type="module" crossorigin src="/options.js"></script>
     <link rel="stylesheet" crossorigin href="/styles.css">
   </head>
   <body class="options-page">
-    <div class="options-container">
-      <div class="options-header">
-        <h1>Media Downloader Settings</h1>
-      </div>
-
-      <div class="form-group">
-        <label for="position">Button Position</label>
-        <select id="position" class="form-control">
-          <option value="top-right">Top-Right (Default)</option>
-          <option value="top-left">Top-Left</option>
-          <option value="bottom-right">Bottom-Right</option>
-          <option value="bottom-left">Bottom-Left</option>
-          <option value="center">Center</option>
-        </select>
-      </div>
-
-      <div class="form-group">
-        <label for="minWidth">Minimum Media Size (px)</label>
-        <input type="number" id="minWidth" class="form-control" min="0" value="150" />
-        <small class="field-help">
-          Images and videos smaller than this size will be ignored.
-        </small>
-      </div>
-
-      <div class="form-group">
-        <label for="captureType">Capture Type</label>
-        <select id="captureType" class="form-control">
-          <option value="jpg">JPG (Default)</option>
-          <option value="png">PNG</option>
-          <option value="webp">WebP</option>
-        </select>
-      </div>
-
-      <div class="form-group">
-        <label for="folder">Download Sub-folder</label>
-        <input type="text" id="folder" class="form-control" placeholder="e.g. Media" />
-        <small class="field-help"> Leave empty to save directly in the Downloads folder. </small>
-      </div>
-
-      <div class="form-group">
-        <label for="blacklistDomain">Domain Blacklist</label>
-        <div class="domain-entry">
-          <input
-            type="text"
-            id="blacklistDomain"
-            class="form-control"
-            placeholder="e.g. netflix.com"
-          />
-          <button type="button" id="addBlacklistDomain" class="btn-secondary">Add</button>
+    <form id="settingsForm" class="opt-shell" novalidate>
+      <header class="opt-header">
+        <img
+          class="opt-logo"
+          src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAC1UlEQVR42u2ZS08aYRSG/RGIF5TLtMIIKgOOloFSjWnVNjFxYZOaNGk3XfRfdKNd0KR/wl1/wuy6N5Ouxe5rl7Nk8fYckKLAfHP7powNJ3kC+S7nvE9I2HwzM9OaVvSlKNs60SIswiYQEfbtDJ6lhw6ey22phKkoW5gEPJszBAyvn9Blm8CEsTlLgPB6h0BM6HiWyGY3VYKsNxEnOBNn8yJgEogppkv4qk4g5jj/O2Uy1RYBWRwfv+sisydnFAhULAIyuLj4hn7xd1l9OaNIwJYxJJ9/guHiNUkCtqNAOq1BBo3GqxEBXpPVXyBQhgzq9ZcjArwmq///K7C8vAEZ1OuHYwQOIat/5AKGMSrAa/9AYB0yMIyDMQIHkNXfUWBpaR1eKZXquLz80Q3Hn9Xq7t89J4H+Pp+9e5d7+ZktEFiDV87Pv94L2G7/RKWy290zjP0xAvvdPT7DZ+8W9/IzWyBQgleGBQYSO6jVRgV4jfeGww8EvM92FEilSvBKsVjD1dVoGF47OjodWec1p/Pcy89sgUARfqhUno0NdXPz29Ma3+UefudKE2A0bbyEW/EdvhtkpqPA4uIqgqBpTV8SvfBNBJ0nXWAgce0h/HWo8C4CKsJQLj8VSvAenwk7x1FgYaGAsDhJ9MPLmBGpQE+icU+iF74BWf0FAnnIolDQcXb2pQt/l9nbUWB+Po+HgEBgBQ+BwAIp+vk+a8/xvfka1s6pVLgn9+YZgQXm5h5DxMfVBn69eB8pPMMth0DgkU3AiU8be5EL8AxRBs4oErBEl2vpNbT33kYWnnvzDBcBSyCgtJJJBSKKKRVvVrbxQTWkwj25t9t8zugoQAd0twYxQPz0lEzmTAIxxXR9H6BDKmHHMDxn8vZeNjubPSE6BGICZ/H3TtaTyNgEJoztO/xAIqMSZiKRwSTg2Zwh9HtxIpHWiRZhETaBiLBvZ/Cs8A/d05qWe/0B0/gRpk2wtBIAAAAASUVORK5CYII="
+          width="32"
+          height="32"
+          alt=""
+          decoding="async"
+        />
+        <div>
+          <h1 class="opt-title">Media Downloader</h1>
+          <p class="opt-subtitle">Settings</p>
         </div>
-        <div id="blacklist" class="domain-list" aria-label="Blacklisted domains"></div>
-        <small class="field-help">
-          In-page media controls stay hidden on these domains and their subdomains. Auto-PiP remains
-          available.
-        </small>
-      </div>
+      </header>
 
-      <div class="form-group checkbox-group">
-        <input type="checkbox" id="saveAs" />
-        <label for="saveAs">Always ask where to save</label>
-      </div>
+      <section class="opt-section" aria-labelledby="sectionControls">
+        <h2 id="sectionControls" class="opt-section-title">On-page controls</h2>
+        <div class="opt-card">
+          <div class="opt-row">
+            <div class="opt-row-text">
+              <span class="opt-label" id="controlStyleLabel">Control style</span>
+              <span class="opt-desc" id="controlStyleDesc">
+                How media actions appear on images and videos.
+              </span>
+            </div>
+            <div
+              class="opt-segmented"
+              role="radiogroup"
+              aria-labelledby="controlStyleLabel"
+              aria-describedby="controlStyleDesc"
+            >
+              <input type="radio" name="controlStyle" id="useHoverButtons" value="hover" />
+              <label for="useHoverButtons">Hover buttons</label>
+              <input type="radio" name="controlStyle" id="useContextMenu" value="menu" />
+              <label for="useContextMenu">Right-click menu</label>
+            </div>
+          </div>
 
-      <div class="form-group checkbox-group">
-        <input type="checkbox" id="showPreview" />
-        <label for="showPreview">Show preview button</label>
-      </div>
+          <div class="opt-row" id="positionRow">
+            <div class="opt-row-text">
+              <label class="opt-label" for="position">Button position</label>
+              <span class="opt-desc" id="positionDesc"
+                >Corner of the media where hover buttons sit.</span
+              >
+            </div>
+            <select id="position" class="opt-select" aria-describedby="positionDesc">
+              <option value="top-right">Top right</option>
+              <option value="top-left">Top left</option>
+              <option value="bottom-right">Bottom right</option>
+              <option value="bottom-left">Bottom left</option>
+              <option value="center">Center</option>
+            </select>
+          </div>
 
-      <div class="form-group checkbox-group">
-        <input type="checkbox" id="showVideoControls" />
-        <label for="showVideoControls">Always show video controls</label>
-      </div>
+          <div class="opt-row">
+            <div class="opt-row-text">
+              <label class="opt-label" for="showPreview">Preview button</label>
+              <span class="opt-desc" id="showPreviewDesc">
+                Open images and the current video frame in a new tab.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              id="showPreview"
+              class="opt-switch"
+              role="switch"
+              aria-describedby="showPreviewDesc"
+            />
+          </div>
 
-      <div class="form-group checkbox-group">
-        <input type="checkbox" id="autoPictureInPicture" />
-        <label for="autoPictureInPicture">
-          Automatically open playing videos wider than 470 px in Picture-in-Picture
-        </label>
-      </div>
+          <div class="opt-row">
+            <div class="opt-row-text">
+              <label class="opt-label" for="showSizeBadge">Image size badge</label>
+              <span class="opt-desc" id="showSizeBadgeDesc">
+                Show the original pixel dimensions on each image.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              id="showSizeBadge"
+              class="opt-switch"
+              role="switch"
+              aria-describedby="showSizeBadgeDesc"
+            />
+          </div>
 
-      <div class="form-group checkbox-group">
-        <input type="checkbox" id="blockPopups" />
-        <label for="blockPopups"> Close pop-up ads opened with window.open </label>
-      </div>
+          <div class="opt-row">
+            <div class="opt-row-text">
+              <label class="opt-label" for="minWidth">Minimum media size</label>
+              <span class="opt-desc" id="minWidthDesc">
+                Images and videos smaller than this are ignored.
+              </span>
+            </div>
+            <div class="opt-input-suffix">
+              <input
+                type="number"
+                id="minWidth"
+                class="opt-input opt-input-number"
+                min="0"
+                step="10"
+                value="150"
+                inputmode="numeric"
+                aria-describedby="minWidthDesc"
+              />
+              <span aria-hidden="true">px</span>
+            </div>
+          </div>
+        </div>
+      </section>
 
-      <div class="form-group checkbox-group">
-        <input type="checkbox" id="useContextMenu" />
-        <label for="useContextMenu"> Use right-click menu instead of hover buttons </label>
-      </div>
+      <section class="opt-section" aria-labelledby="sectionDownloads">
+        <h2 id="sectionDownloads" class="opt-section-title">Downloads and capture</h2>
+        <div class="opt-card">
+          <div class="opt-row">
+            <div class="opt-row-text">
+              <label class="opt-label" for="captureType">Frame capture format</label>
+              <span class="opt-desc" id="captureTypeDesc">
+                Used for captured, previewed, and copied video frames.
+              </span>
+            </div>
+            <select id="captureType" class="opt-select" aria-describedby="captureTypeDesc">
+              <option value="jpg">JPG</option>
+              <option value="png">PNG</option>
+              <option value="webp">WebP</option>
+            </select>
+          </div>
 
-      <button id="save" class="btn-save">Save Settings</button>
-      <div id="status"></div>
-    </div>
+          <div class="opt-row">
+            <div class="opt-row-text">
+              <label class="opt-label" for="folder">Download sub-folder</label>
+              <span class="opt-desc" id="folderDesc">
+                Leave empty to save directly in your Downloads folder.
+              </span>
+            </div>
+            <input
+              type="text"
+              id="folder"
+              class="opt-input"
+              placeholder="e.g. Media"
+              autocomplete="off"
+              spellcheck="false"
+              aria-describedby="folderDesc"
+            />
+          </div>
+
+          <div class="opt-row">
+            <div class="opt-row-text">
+              <label class="opt-label" for="saveAs">Ask where to save</label>
+              <span class="opt-desc" id="saveAsDesc">
+                Open the Save As dialog for every download.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              id="saveAs"
+              class="opt-switch"
+              role="switch"
+              aria-describedby="saveAsDesc"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section class="opt-section" aria-labelledby="sectionVideo">
+        <h2 id="sectionVideo" class="opt-section-title">Video and browsing</h2>
+        <div class="opt-card">
+          <div class="opt-row">
+            <div class="opt-row-text">
+              <label class="opt-label" for="showVideoControls">Native video controls</label>
+              <span class="opt-desc" id="showVideoControlsDesc">
+                Always show the browser's play, seek, and volume controls.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              id="showVideoControls"
+              class="opt-switch"
+              role="switch"
+              aria-describedby="showVideoControlsDesc"
+            />
+          </div>
+
+          <div class="opt-row">
+            <div class="opt-row-text">
+              <label class="opt-label" for="autoPictureInPicture"
+                >Automatic Picture-in-Picture</label
+              >
+              <span class="opt-desc" id="autoPictureInPictureDesc">
+                Pop out playing videos wider than 470 px when you leave the tab.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              id="autoPictureInPicture"
+              class="opt-switch"
+              role="switch"
+              aria-describedby="autoPictureInPictureDesc"
+            />
+          </div>
+
+          <div class="opt-row">
+            <div class="opt-row-text">
+              <label class="opt-label" for="blockPopups">Block pop-up ads</label>
+              <span class="opt-desc" id="blockPopupsDesc">
+                Close pop-up windows that pages open with window.open.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              id="blockPopups"
+              class="opt-switch"
+              role="switch"
+              aria-describedby="blockPopupsDesc"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section class="opt-section" aria-labelledby="sectionSites">
+        <div class="opt-section-head">
+          <h2 id="sectionSites" class="opt-section-title">Disabled sites</h2>
+          <button type="button" id="resetBlacklist" class="opt-link-button">
+            Restore defaults
+          </button>
+        </div>
+        <div class="opt-card">
+          <div class="opt-row opt-row-stack">
+            <div class="opt-row-text">
+              <label class="opt-label" for="blacklistDomain">Add a site</label>
+              <span class="opt-desc" id="blacklistDesc">
+                In-page controls stay hidden on these domains and their subdomains. Automatic
+                Picture-in-Picture still works.
+              </span>
+            </div>
+            <div class="opt-domain-entry">
+              <input
+                type="text"
+                id="blacklistDomain"
+                class="opt-input"
+                placeholder="example.com"
+                autocomplete="off"
+                spellcheck="false"
+                aria-describedby="blacklistDesc"
+              />
+              <button type="button" id="addBlacklistDomain" class="opt-button">Add</button>
+            </div>
+          </div>
+          <ul id="blacklist" class="opt-domain-list" aria-label="Disabled sites"></ul>
+        </div>
+      </section>
+
+      <footer class="opt-footer">
+        <p id="status" class="opt-status" role="status" aria-live="polite"></p>
+        <button type="submit" id="save" class="opt-button opt-button-primary">Save changes</button>
+      </footer>
+    </form>
 
   </body>
 </html>

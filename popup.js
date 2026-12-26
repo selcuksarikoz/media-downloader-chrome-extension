@@ -1,15 +1,21 @@
 import { DEFAULT_SETTINGS } from "./src/shared/settings.js";
 import { buildDirectVideoItems } from "./src/shared/direct-media.js";
 import { triggerAnchorDownload } from "./src/shared/anchor-download.js";
+import { ACTIVE_STATES, applyRowState, createRow, updateRowDetails } from "./src/popup/rows.js";
 
 const listEl = document.getElementById("media-list");
 const emptyEl = document.getElementById("empty");
+const footerEl = document.getElementById("footer");
 const noticeEl = document.getElementById("notice");
 const countEl = document.getElementById("count");
 const scanBtn = document.getElementById("scan");
 const scanEmptyBtn = document.getElementById("scan-empty");
+const optionsBtn = document.getElementById("open-options");
 const downloadAllBtn = document.getElementById("download-all");
 const clearBtn = document.getElementById("clear");
+
+const UNAVAILABLE_MESSAGE = "Open a regular web page and reload it once.";
+const SETTLED_STATES = new Set(["started", "downloading", "complete"]);
 
 let activeTabId;
 let activeTabTitle = "";
@@ -17,12 +23,18 @@ let activeFrameIds = [0];
 let settings = { ...DEFAULT_SETTINGS };
 let mediaItems = [];
 let directMediaItems = [];
+let rowEls = new Map();
 const itemStates = new Map();
 const itemProgress = new Map();
+const itemMessages = new Map();
 const reportedVideoIds = new Set();
+// chrome.downloads id -> popup item id, plus the reverse for cancellation.
 const trackedDirectDownloads = new Map();
+const directDownloadByItem = new Map();
 let refreshInFlight = false;
 let refreshTimer;
+let directPollTimer;
+let noticeTimer;
 let lastMediaHash = "";
 
 init();
@@ -83,7 +95,7 @@ async function sendToTab(message, frameId = 0) {
   try {
     return await chrome.tabs.sendMessage(activeTabId, message, { frameId });
   } catch {
-    throw new Error("Open a regular web page and reload it once.");
+    throw new Error(UNAVAILABLE_MESSAGE);
   }
 }
 
@@ -104,9 +116,7 @@ async function collectFrameMedia(action) {
     activeFrameIds = await discoverFrameIds();
   }
   const results = await sendToAllFrames({ action });
-  if (!results.length) {
-    throw new Error("Open a regular web page and reload it once.");
-  }
+  if (!results.length) throw new Error(UNAVAILABLE_MESSAGE);
   return results.flatMap(({ frameId, response }) =>
     (response.media || []).map((item) => ({ ...item, frameId })),
   );
@@ -114,7 +124,9 @@ async function collectFrameMedia(action) {
 
 function computeMediaHash(items) {
   return items
-    .map((i) => `${i.id}:${i.duration}:${i.width}:${i.height}:${i.sourceLabel}:${i.poster}`)
+    .map(
+      (i) => `${i.id}:${i.duration}:${i.width}:${i.height}:${i.sourceLabel}:${i.poster}:${i.title}`,
+    )
     .join("|");
 }
 
@@ -148,12 +160,9 @@ async function refreshMedia() {
     const frameItems = await collectFrameMedia("getPopupMedia");
     const newItems = frameItems.length ? frameItems : directMediaItems;
     syncStatuses(newItems);
-
-    // Only re-render if the media list actually changed
-    const newHash = computeMediaHash(newItems);
-    if (newHash !== lastMediaHash) {
+    // Rows update in place on status changes; only reconcile when the list changed.
+    if (computeMediaHash(newItems) !== lastMediaHash) {
       mediaItems = newItems;
-      lastMediaHash = newHash;
       render();
     }
   } catch {
@@ -169,189 +178,69 @@ function syncStatuses(items) {
   });
 }
 
+function getRowView(videoId, item) {
+  const state = itemStates.get(videoId) || (item?.active ? "downloading" : "ready");
+  return {
+    state,
+    progress: itemProgress.get(videoId),
+    message: itemMessages.get(videoId) || "",
+    cancellable: ACTIVE_STATES.has(state) && (directDownloadByItem.has(videoId) || !item?.direct),
+  };
+}
+
+/** Reconcile rows by id so unchanged rows (and their thumbnails) are kept. */
 function render() {
-  listEl.replaceChildren();
-  countEl.textContent = `${mediaItems.length} found`;
-  emptyEl.hidden = mediaItems.length > 0;
-  listEl.hidden = mediaItems.length === 0;
-  downloadAllBtn.disabled = mediaItems.length === 0;
-  clearBtn.disabled = mediaItems.length === 0;
+  const count = mediaItems.length;
+  countEl.textContent = count ? `${count} ${count === 1 ? "video" : "videos"}` : "";
+  emptyEl.hidden = count > 0;
+  listEl.hidden = count === 0;
+  footerEl.hidden = count === 0;
 
-  mediaItems.forEach((item) => listEl.appendChild(createMediaCard(item)));
-
+  const nextRows = new Map();
+  mediaItems.forEach((item, index) => {
+    const row = rowEls.get(item.id) || createRow(item);
+    updateRowDetails(row, item);
+    applyRowState(row, getRowView(item.id, item));
+    nextRows.set(item.id, row);
+    // Only move nodes that are out of place so keyboard focus survives refreshes.
+    if (listEl.children[index] !== row) listEl.insertBefore(row, listEl.children[index] || null);
+  });
+  rowEls.forEach((row, id) => {
+    if (!nextRows.has(id)) row.remove();
+  });
+  rowEls = nextRows;
+  updateBulkActions();
   lastMediaHash = computeMediaHash(mediaItems);
 }
 
-function createMediaCard(item) {
-  const state = itemStates.get(item.id) || (item.active ? "downloading" : "ready");
-  const progress = itemProgress.get(item.id);
-  const isInstagram = item.sourceLabel?.toLowerCase().includes("instagram") || item.isInstagram;
-  const isBlob = item.sourceLabel === "Blob stream";
-
-  const article = document.createElement("article");
-  article.className = `media-card state-${state}`;
-  article.dataset.videoId = item.id;
-  if (isInstagram) article.classList.add("instagram-video");
-
-  // Body
-  const body = document.createElement("div");
-  body.className = "media-body";
-
-  const head = document.createElement("div");
-  head.className = "media-head";
-
-  const title = document.createElement("h2");
-  title.textContent = item.title || `Video ${item.id.slice(0, 8)}`;
-
-  // Source badge
-  const sourceBadge = document.createElement("span");
-  sourceBadge.className = `source-badge${isInstagram ? " instagram" : isBlob ? " blob" : ""}`;
-  sourceBadge.textContent = isInstagram ? "Instagram" : isBlob ? "Blob" : "Video";
-  head.append(title, sourceBadge);
-
-  const page = document.createElement("p");
-  page.className = "page-title";
-  page.textContent = item.pageTitle || document.title || "Unknown page";
-
-  const facts = document.createElement("p");
-  facts.className = "facts";
-
-  const factParts = [];
-
-  if (item.direct) {
-    factParts.push(`<span class="fact-badge quality">Video file</span>`);
-  } else {
-    // Duration
-    if (item.duration && item.duration > 0) {
-      factParts.push(`<span class="fact-badge">${formatDuration(item.duration)}</span>`);
-    } else {
-      factParts.push(`<span class="fact-badge">Live</span>`);
-    }
-
-    // Resolution
-    if (item.width && item.height) {
-      factParts.push(`<span class="fact-badge quality">${item.width}×${item.height}</span>`);
-    } else if (item.isAdaptive) {
-      factParts.push(`<span class="fact-badge quality">Adaptive</span>`);
-    }
-  }
-
-  // Source label
-  if (item.sourceLabel) {
-    factParts.push(
-      `<span class="fact-badge${isInstagram ? " instagram" : ""}">${item.sourceLabel}</span>`,
-    );
-  }
-
-  facts.innerHTML = factParts.join("");
-  body.append(head, page, facts);
-
-  // Progress bar
-  if (progress !== undefined && ["downloading", "started", "complete"].includes(state)) {
-    const progressTrack = document.createElement("div");
-    progressTrack.className = "progress-track";
-    progressTrack.setAttribute("role", "progressbar");
-    progressTrack.setAttribute("aria-label", "Download progress");
-    progressTrack.dataset.videoId = item.id;
-    if (Number.isFinite(progress)) {
-      const percent = Math.max(0, Math.min(100, Math.round(progress)));
-      progressTrack.setAttribute("aria-valuenow", String(percent));
-      progressTrack.innerHTML = `<span style="width: ${percent}%"></span>`;
-    } else {
-      progressTrack.classList.add("indeterminate");
-      progressTrack.innerHTML = "<span></span>";
-    }
-    body.appendChild(progressTrack);
-  }
-
-  // Actions
-  const actions = document.createElement("div");
-  actions.className = "card-actions";
-  const download = document.createElement("button");
-  download.type = "button";
-  download.className = "download-button";
-  download.dataset.videoId = item.id;
-
-  const progressValue = Number.isFinite(progress) ? Math.round(progress) : null;
-  if (state === "downloading" && progressValue !== null) {
-    download.textContent = `${progressValue}%`;
-  } else {
-    const labels = {
-      downloading: "Downloading",
-      complete: "Saved",
-      started: "Started",
-      error: "Retry",
-    };
-    download.textContent = labels[state] || "Download";
-  }
-  download.disabled = ["downloading", "started", "complete"].includes(state);
-  if (state === "complete") download.classList.add("complete");
-  download.addEventListener("click", () => downloadItem(item.id));
-
-  const remove = document.createElement("button");
-  remove.type = "button";
-  remove.className = "remove-button";
-  remove.title = "Remove from list";
-  remove.setAttribute("aria-label", "Remove from list");
-  remove.textContent = "×";
-  remove.addEventListener("click", () => removeItem(item.id));
-
-  actions.append(download, remove);
-  article.append(body, actions);
-  return article;
+function refreshRow(videoId) {
+  const row = rowEls.get(videoId);
+  if (!row) return;
+  const item = mediaItems.find((candidate) => candidate.id === videoId);
+  applyRowState(row, getRowView(videoId, item));
+  updateBulkActions();
 }
 
-function updateProgressBar(videoId, progress) {
-  const track = listEl.querySelector(`.progress-track[data-video-id="${videoId}"]`);
-  if (!track) return;
-
-  if (Number.isFinite(progress)) {
-    const percent = Math.max(0, Math.min(100, Math.round(progress)));
-    track.classList.remove("indeterminate");
-    track.setAttribute("aria-valuenow", String(percent));
-    track.innerHTML = `<span style="width: ${percent}%"></span>`;
-  } else {
-    track.classList.add("indeterminate");
-    track.innerHTML = "<span></span>";
-  }
+function updateBulkActions() {
+  downloadAllBtn.disabled = !getPendingItems().length;
+  clearBtn.disabled = mediaItems.length === 0;
 }
 
-function updateDownloadButton(videoId, state, progress) {
-  const btn = listEl.querySelector(`.download-button[data-video-id="${videoId}"]`);
-  if (!btn) return;
-
-  if (state === "downloading" && Number.isFinite(progress)) {
-    btn.textContent = `${Math.round(progress)}%`;
-  } else {
-    const labels = {
-      downloading: "Downloading",
-      complete: "Saved",
-      started: "Started",
-      error: "Retry",
-    };
-    btn.textContent = labels[state] || "Download";
-  }
-  btn.disabled = ["downloading", "started", "complete"].includes(state);
-  btn.classList.toggle("complete", state === "complete");
+function getPendingItems() {
+  return mediaItems.filter((item) => !SETTLED_STATES.has(getRowView(item.id, item).state));
 }
 
-function updateCardState(videoId, state) {
-  const card = listEl.querySelector(`.media-card[data-video-id="${videoId}"]`);
-  if (!card) return;
-
-  card.className = `media-card state-${state}`;
+function setItemState(videoId, state, { progress, message = "" } = {}) {
+  itemStates.set(videoId, state);
+  if (progress !== undefined) itemProgress.set(videoId, progress);
+  itemMessages.set(videoId, message);
+  refreshRow(videoId);
 }
 
 async function downloadItem(videoId) {
   const item = mediaItems.find((candidate) => candidate.id === videoId);
   reportedVideoIds.delete(videoId);
-  itemProgress.set(videoId, 0);
-  itemStates.set(videoId, "downloading");
-
-  // Targeted update instead of full render
-  updateCardState(videoId, "downloading");
-  updateProgressBar(videoId, 0);
-  updateDownloadButton(videoId, "downloading", 0);
+  setItemState(videoId, "started", { progress: null });
 
   try {
     if (item?.direct) {
@@ -367,57 +256,111 @@ async function downloadItem(videoId) {
         triggerAnchorDownload(response.anchor.href, response.anchor.filename);
       }
       if (Number.isInteger(response.downloadId)) {
-        trackedDirectDownloads.set(response.downloadId, videoId);
+        trackDirectDownload(response.downloadId, videoId);
+        setItemState(videoId, "started", { progress: null });
+      } else {
+        // Handed to the browser without a trackable download id.
+        setItemState(videoId, "complete", { progress: 100 });
       }
-      itemStates.set(videoId, "started");
-      updateCardState(videoId, "started");
-      updateDownloadButton(videoId, "started", null);
-      showNotice("Download started.", "success");
       return;
     }
     const response = await sendToTab({ action: "downloadPopupMedia", videoId }, item?.frameId ?? 0);
     if (!response?.ok) throw new Error(response?.error || "Download failed.");
-    if (!reportedVideoIds.has(videoId)) {
-      itemStates.set(videoId, "started");
-      updateCardState(videoId, "started");
-      updateDownloadButton(videoId, "started", null);
-    }
-    showNotice("Download started.", "success");
+    if (!reportedVideoIds.has(videoId)) setItemState(videoId, "started", { progress: null });
   } catch (error) {
-    itemStates.set(videoId, "error");
-    updateCardState(videoId, "error");
-    updateDownloadButton(videoId, "error", null);
-    showNotice(error.message, "error");
+    setItemState(videoId, "error", { message: error?.message || "Download failed." });
   }
+}
+
+function trackDirectDownload(downloadId, videoId) {
+  trackedDirectDownloads.set(downloadId, videoId);
+  directDownloadByItem.set(videoId, downloadId);
+  if (!directPollTimer) directPollTimer = setInterval(pollDirectDownloads, 500);
+}
+
+function untrackDirectDownload(downloadId) {
+  const videoId = trackedDirectDownloads.get(downloadId);
+  trackedDirectDownloads.delete(downloadId);
+  if (videoId !== undefined) directDownloadByItem.delete(videoId);
+  if (!trackedDirectDownloads.size) {
+    clearInterval(directPollTimer);
+    directPollTimer = undefined;
+  }
+  return videoId;
+}
+
+/** chrome.downloads.onChanged has no byte counts, so poll them for progress. */
+async function pollDirectDownloads() {
+  for (const [downloadId, videoId] of trackedDirectDownloads) {
+    try {
+      const [download] = await chrome.downloads.search({ id: downloadId });
+      if (!download || download.state !== "in_progress" || !(download.totalBytes > 0)) continue;
+      applyStatus(videoId, {
+        status: "progress",
+        progress: (download.bytesReceived / download.totalBytes) * 100,
+      });
+    } catch {}
+  }
+}
+
+async function cancelItem(videoId) {
+  const downloadId = directDownloadByItem.get(videoId);
+  if (!Number.isInteger(downloadId)) {
+    const item = mediaItems.find((candidate) => candidate.id === videoId);
+    if (!item || item.direct) return;
+    try {
+      // The content script reports the resulting "canceled" status.
+      const response = await sendToTab({ action: "cancelPopupMedia", videoId }, item.frameId ?? 0);
+      if (!response?.ok) throw new Error(response?.error || "Cancel failed.");
+    } catch (error) {
+      showNotice(error?.message || String(error), "error");
+    }
+    return;
+  }
+  // Untrack first so the resulting "interrupted" change is not reported as an error.
+  untrackDirectDownload(downloadId);
+  chrome.downloads.cancel(downloadId, () => {
+    if (chrome.runtime.lastError) {
+      showNotice(chrome.runtime.lastError.message, "error");
+    }
+    applyStatus(videoId, { status: "canceled" });
+  });
 }
 
 async function removeItem(videoId) {
   const item = mediaItems.find((candidate) => candidate.id === videoId);
-  if (item?.direct) {
-    itemStates.delete(videoId);
-    itemProgress.delete(videoId);
-    directMediaItems = directMediaItems.filter((candidate) => candidate.id !== videoId);
-    mediaItems = mediaItems.filter((candidate) => candidate.id !== videoId);
-    render();
-    return;
-  }
+  const nextFocus = getFocusTargetAfterRemoval(videoId);
   try {
-    const response = await sendToTab({ action: "removePopupMedia", videoId }, item?.frameId ?? 0);
-    if (!response?.ok) throw new Error(response?.error || "Remove failed.");
-    itemStates.delete(videoId);
-    itemProgress.delete(videoId);
+    if (item?.direct) {
+      directMediaItems = directMediaItems.filter((candidate) => candidate.id !== videoId);
+    } else {
+      const response = await sendToTab({ action: "removePopupMedia", videoId }, item?.frameId ?? 0);
+      if (!response?.ok) throw new Error(response?.error || "Remove failed.");
+    }
+    forgetItem(videoId);
     mediaItems = mediaItems.filter((candidate) => candidate.id !== videoId);
     render();
+    if (nextFocus?.isConnected) nextFocus.focus();
+    else (emptyEl.hidden ? scanBtn : scanEmptyBtn).focus();
   } catch (error) {
     showNotice(error.message, "error");
   }
 }
 
+function getFocusTargetAfterRemoval(videoId) {
+  const row = rowEls.get(videoId);
+  const sibling = row?.nextElementSibling || row?.previousElementSibling;
+  return sibling?.querySelector("button[data-action]");
+}
+
+function forgetItem(videoId) {
+  itemStates.delete(videoId);
+  itemProgress.delete(videoId);
+  itemMessages.delete(videoId);
+}
+
 async function downloadAll() {
-  const pending = mediaItems.filter(
-    (item) => !["downloading", "started", "complete"].includes(itemStates.get(item.id)),
-  );
-  await Promise.all(pending.map((item) => downloadItem(item.id)));
+  await Promise.all(getPendingItems().map((item) => downloadItem(item.id)));
 }
 
 async function clearAll() {
@@ -428,18 +371,28 @@ async function clearAll() {
     mediaItems = [];
     itemStates.clear();
     itemProgress.clear();
+    itemMessages.clear();
     render();
   } catch (error) {
     showNotice(error.message, "error");
   }
 }
 
+function openOptions() {
+  chrome.runtime.openOptionsPage(() => {
+    if (chrome.runtime.lastError) {
+      showNotice(chrome.runtime.lastError.message || "Could not open settings.", "error");
+      return;
+    }
+    window.close();
+  });
+}
+
 function setBusy(busy) {
   scanBtn.disabled = busy;
   scanEmptyBtn.disabled = busy;
-  if (busy && !mediaItems.length) {
-    countEl.textContent = "Scanning…";
-  }
+  scanBtn.classList.toggle("is-busy", busy);
+  if (busy && !mediaItems.length) countEl.textContent = "Scanning…";
 }
 
 function showUnavailable(message) {
@@ -450,30 +403,33 @@ function showUnavailable(message) {
 }
 
 function showNotice(message, type) {
+  clearTimeout(noticeTimer);
   noticeEl.hidden = false;
   noticeEl.className = `notice notice-${type}`;
   noticeEl.textContent = message;
+  if (type !== "error") noticeTimer = setTimeout(hideNotice, 3000);
 }
 
 function hideNotice() {
+  clearTimeout(noticeTimer);
   noticeEl.hidden = true;
   noticeEl.textContent = "";
 }
 
-function formatDuration(seconds) {
-  const total = Math.max(0, Math.round(seconds));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const remaining = total % 60;
-  return hours
-    ? `${hours}:${String(minutes).padStart(2, "0")}:${String(remaining).padStart(2, "0")}`
-    : `${minutes}:${String(remaining).padStart(2, "0")}`;
-}
-
 scanBtn.addEventListener("click", () => loadMedia("rescanPopupMedia"));
 scanEmptyBtn.addEventListener("click", () => loadMedia("rescanPopupMedia"));
+optionsBtn.addEventListener("click", openOptions);
 downloadAllBtn.addEventListener("click", downloadAll);
 clearBtn.addEventListener("click", clearAll);
+
+listEl.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-action]");
+  const videoId = button?.closest(".row")?.dataset.videoId;
+  if (!videoId || button.disabled) return;
+  if (button.dataset.action === "download") downloadItem(videoId);
+  else if (button.dataset.action === "cancel") cancelItem(videoId);
+  else if (button.dataset.action === "remove") removeItem(videoId);
+});
 
 chrome.runtime.onMessage.addListener((message) => {
   if (message?.action !== "popupMediaStatus" || !message.videoId) return;
@@ -481,52 +437,44 @@ chrome.runtime.onMessage.addListener((message) => {
 });
 
 chrome.downloads.onChanged.addListener((delta) => {
-  const itemId = trackedDirectDownloads.get(delta.id);
-  if (!itemId) return;
+  if (!trackedDirectDownloads.has(delta.id)) return;
   const state = delta.state?.current;
   if (state === "complete") {
-    trackedDirectDownloads.delete(delta.id);
-    applyStatus(itemId, { status: "complete", progress: 100 });
+    applyStatus(untrackDirectDownload(delta.id), { status: "complete", progress: 100 });
   } else if (state === "interrupted") {
-    trackedDirectDownloads.delete(delta.id);
-    applyStatus(itemId, { status: "error" });
+    const canceled = delta.error?.current === "USER_CANCELED";
+    applyStatus(untrackDirectDownload(delta.id), { status: canceled ? "canceled" : "error" });
   }
 });
 
 function applyStatus(videoId, update) {
   reportedVideoIds.add(videoId);
+  const status = update.status;
+  const isActive = status === "progress" || status === "recording";
   if (Number.isFinite(update.progress)) {
     const previous = itemProgress.get(videoId);
     const next = Math.max(0, Math.min(100, update.progress));
     itemProgress.set(
       videoId,
-      Number.isFinite(previous) && (update.status === "progress" || update.status === "recording")
-        ? Math.max(previous, next)
-        : next,
+      Number.isFinite(previous) && isActive ? Math.max(previous, next) : next,
     );
-    // Targeted progress update
-    updateProgressBar(videoId, itemProgress.get(videoId));
-  } else if (update.status === "progress" || update.status === "recording") {
-    if (!Number.isFinite(itemProgress.get(videoId))) {
-      itemProgress.set(videoId, null);
-      updateProgressBar(videoId, null);
-    }
+  } else if (isActive && !Number.isFinite(itemProgress.get(videoId))) {
+    itemProgress.set(videoId, null);
   }
-  if (update.status === "complete") {
-    itemStates.set(videoId, "complete");
-    itemProgress.set(videoId, 100);
-    updateCardState(videoId, "complete");
-    updateDownloadButton(videoId, "complete", 100);
-    updateProgressBar(videoId, 100);
-  } else if (update.status === "error" || update.status === "canceled") {
-    itemStates.set(videoId, "error");
-    updateCardState(videoId, "error");
-    updateDownloadButton(videoId, "error", null);
-  } else if (update.status === "recording" || update.status === "progress") {
-    itemStates.set(videoId, "downloading");
-    updateCardState(videoId, "downloading");
-    updateDownloadButton(videoId, "downloading", itemProgress.get(videoId));
+  if (status === "complete") {
+    setItemState(videoId, "complete", { progress: 100 });
+  } else if (status === "error") {
+    setItemState(videoId, "error", { message: update.message || "Download failed." });
+  } else if (status === "canceled") {
+    setItemState(videoId, "canceled");
+  } else if (isActive) {
+    setItemState(videoId, "downloading", { message: update.message || "" });
+  } else {
+    refreshRow(videoId);
   }
 }
 
-window.addEventListener("unload", () => clearInterval(refreshTimer));
+window.addEventListener("pagehide", () => {
+  clearInterval(refreshTimer);
+  clearInterval(directPollTimer);
+});

@@ -1,65 +1,104 @@
-import { DEFAULT_BLACKLISTED_DOMAINS } from "./shared.js";
+import { DEFAULT_BLACKLISTED_DOMAINS, DEFAULT_SETTINGS } from "./shared.js";
 import { hasForbiddenFolder } from "./src/shared/utils.js";
 
-const DEFAULTS = {
-  buttonPosition: "top-right",
-  downloadFolder: "",
-  showSaveAs: true,
-  showPreviewButton: true,
-  showVideoControls: true,
-  captureType: "jpg",
-  blacklistedDomains: [...DEFAULT_BLACKLISTED_DOMAINS],
-  minWidth: 150,
-  useContextMenu: false,
-  autoPictureInPicture: true,
-  blockPopups: true,
-};
-const get = (id) => document.getElementById(id);
-let blacklistedDomains = [...DEFAULTS.blacklistedDomains];
+const CAPTURE_TYPES = ["jpg", "png", "webp"];
+const STATUS_CLEAR_MS = 2500;
 
-function saveOptions() {
+// Boolean settings rendered as switches: storage key -> checkbox element ID.
+const SWITCHES = {
+  showSaveAs: "saveAs",
+  showPreviewButton: "showPreview",
+  showSizeBadge: "showSizeBadge",
+  showVideoControls: "showVideoControls",
+  autoPictureInPicture: "autoPictureInPicture",
+  blockPopups: "blockPopups",
+};
+
+const get = (id) => document.getElementById(id);
+let blacklistedDomains = [...DEFAULT_SETTINGS.blacklistedDomains];
+let statusTimer = null;
+
+/** Show a status message; transient messages clear themselves. */
+function setStatus(message, { tone = "info", persist = false } = {}) {
+  const status = get("status");
+  status.textContent = message;
+  status.dataset.tone = tone;
+  if (statusTimer) clearTimeout(statusTimer);
+  statusTimer = null;
+  if (persist || !message) return;
+  statusTimer = setTimeout(() => {
+    if (status.textContent !== message) return;
+    if (get("settingsForm").dataset.dirty === "true") {
+      setStatus("Unsaved changes", { tone: "pending", persist: true });
+      return;
+    }
+    status.textContent = "";
+    delete status.dataset.tone;
+  }, STATUS_CLEAR_MS);
+}
+
+function setDirty(dirty) {
+  get("settingsForm").dataset.dirty = String(dirty);
+  if (dirty) setStatus("Unsaved changes", { tone: "pending", persist: true });
+}
+
+/** Button position only applies to hover buttons. */
+function syncControlStyle() {
+  const usesMenu = get("useContextMenu").checked;
+  get("position").disabled = usesMenu;
+  get("positionRow").classList.toggle("is-disabled", usesMenu);
+}
+
+function saveOptions(event) {
+  event?.preventDefault();
   const requestedFolder = get("folder").value.trim();
   const folder = hasForbiddenFolder(requestedFolder) ? "" : requestedFolder;
+  const minWidth = Number.parseInt(get("minWidth").value, 10);
+  const switches = Object.fromEntries(
+    Object.entries(SWITCHES).map(([key, id]) => [key, get(id).checked]),
+  );
 
   chrome.storage.sync.set(
     {
+      ...switches,
       buttonPosition: get("position").value,
       downloadFolder: folder,
-      showSaveAs: get("saveAs").checked,
-      showPreviewButton: get("showPreview").checked,
-      showVideoControls: get("showVideoControls").checked,
       useContextMenu: get("useContextMenu").checked,
-      autoPictureInPicture: get("autoPictureInPicture").checked,
-      blockPopups: get("blockPopups").checked,
       captureType: get("captureType").value,
       blacklistedDomains,
-      minWidth: parseInt(get("minWidth").value, 10) || DEFAULTS.minWidth,
+      minWidth: Number.isFinite(minWidth) && minWidth >= 0 ? minWidth : DEFAULT_SETTINGS.minWidth,
     },
     () => {
-      get("status").textContent = "Options saved.";
-      setTimeout(() => (get("status").textContent = ""), 2000);
+      if (chrome.runtime.lastError) {
+        setStatus(`Could not save: ${chrome.runtime.lastError.message}`, { tone: "error" });
+        return;
+      }
+      get("folder").value = folder;
+      setDirty(false);
+      setStatus("Settings saved.", { tone: "success" });
     },
   );
 }
 
 function restoreOptions() {
   chrome.storage.sync.remove("maxConcurrentDownloads");
-  chrome.storage.sync.get(DEFAULTS, (items) => {
+  chrome.storage.sync.get(DEFAULT_SETTINGS, (items) => {
     const folder = hasForbiddenFolder(items.downloadFolder) ? "" : items.downloadFolder;
+    Object.entries(SWITCHES).forEach(([key, id]) => {
+      get(id).checked = Boolean(items[key] ?? DEFAULT_SETTINGS[key]);
+    });
     get("position").value = items.buttonPosition;
     get("folder").value = folder;
-    get("saveAs").checked = items.showSaveAs;
-    get("showPreview").checked = items.showPreviewButton;
-    get("showVideoControls").checked = items.showVideoControls;
-    get("useContextMenu").checked = items.useContextMenu;
-    get("autoPictureInPicture").checked = items.autoPictureInPicture;
-    get("blockPopups").checked = items.blockPopups !== false;
-    get("captureType").value = ["jpg", "png", "webp"].includes(items.captureType)
+    get("useContextMenu").checked = items.useContextMenu === true;
+    get("useHoverButtons").checked = items.useContextMenu !== true;
+    get("captureType").value = CAPTURE_TYPES.includes(items.captureType)
       ? items.captureType
-      : DEFAULTS.captureType;
+      : DEFAULT_SETTINGS.captureType;
     get("minWidth").value = items.minWidth;
     blacklistedDomains = normalizeDomainList(items.blacklistedDomains);
     renderBlacklist();
+    syncControlStyle();
+    setDirty(false);
     if (folder !== items.downloadFolder) {
       chrome.storage.sync.set({ downloadFolder: "" });
     }
@@ -88,35 +127,46 @@ function normalizeDomain(value) {
 }
 
 function normalizeDomainList(domains) {
-  if (!Array.isArray(domains)) return [...DEFAULTS.blacklistedDomains];
+  if (!Array.isArray(domains)) return [...DEFAULT_BLACKLISTED_DOMAINS];
   return [...new Set(domains.map(normalizeDomain).filter(Boolean))];
 }
+
+const REMOVE_ICON =
+  '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">' +
+  '<path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" ' +
+  'stroke-linecap="round" fill="none"/></svg>';
 
 function renderBlacklist() {
   const list = get("blacklist");
   list.replaceChildren();
   blacklistedDomains.forEach((domain) => {
-    const row = document.createElement("div");
-    row.className = "domain-item";
+    const row = document.createElement("li");
+    row.className = "opt-domain-item";
     const name = document.createElement("span");
+    name.className = "opt-domain-name";
     name.textContent = domain;
     const remove = document.createElement("button");
     remove.type = "button";
-    remove.className = "btn-domain-delete";
-    remove.textContent = "Delete";
-    remove.setAttribute("aria-label", `Remove ${domain} from blacklist`);
+    remove.className = "opt-icon-button";
+    remove.innerHTML = REMOVE_ICON;
+    remove.title = "Remove";
+    remove.setAttribute("aria-label", `Remove ${domain}`);
     remove.addEventListener("click", () => {
+      const index = blacklistedDomains.indexOf(domain);
       blacklistedDomains = blacklistedDomains.filter((item) => item !== domain);
       renderBlacklist();
-      persistBlacklist("Domain removed.");
+      persistBlacklist(`Removed ${domain}.`);
+      // Keep keyboard focus in the list after the row disappears.
+      const buttons = list.querySelectorAll(".opt-icon-button");
+      (buttons[Math.min(index, buttons.length - 1)] || get("blacklistDomain")).focus();
     });
     row.append(name, remove);
     list.appendChild(row);
   });
   if (!blacklistedDomains.length) {
-    const empty = document.createElement("div");
-    empty.className = "domain-list-empty";
-    empty.textContent = "No blacklisted domains.";
+    const empty = document.createElement("li");
+    empty.className = "opt-domain-empty";
+    empty.textContent = "Controls are enabled on every site.";
     list.appendChild(empty);
   }
 }
@@ -125,34 +175,58 @@ function addBlacklistDomain() {
   const input = get("blacklistDomain");
   const domain = normalizeDomain(input.value);
   if (!domain) {
-    get("status").textContent = "Enter a valid domain, such as example.com.";
+    setStatus("Enter a valid domain, such as example.com.", { tone: "error" });
+    input.focus();
     return;
   }
   if (blacklistedDomains.includes(domain)) {
-    get("status").textContent = `"${domain}" is already blacklisted.`;
+    setStatus(`${domain} is already in the list.`, { tone: "error" });
     return;
   }
   blacklistedDomains.push(domain);
   blacklistedDomains.sort();
   input.value = "";
   renderBlacklist();
-  persistBlacklist("Domain added.");
+  persistBlacklist(`Added ${domain}.`);
 }
 
+function resetBlacklist() {
+  blacklistedDomains = [...DEFAULT_BLACKLISTED_DOMAINS].sort();
+  renderBlacklist();
+  persistBlacklist("Default sites restored.");
+}
+
+/** The site list saves immediately, independent of the Save button. */
 function persistBlacklist(message) {
   chrome.storage.sync.set({ blacklistedDomains }, () => {
-    get("status").textContent = message;
-    setTimeout(() => {
-      if (get("status").textContent === message) get("status").textContent = "";
-    }, 2000);
+    if (chrome.runtime.lastError) {
+      setStatus(`Could not save: ${chrome.runtime.lastError.message}`, { tone: "error" });
+      return;
+    }
+    setStatus(message, { tone: "success" });
   });
 }
 
+function onFormEdit(event) {
+  // Typing a domain is not a pending settings change; Add saves it directly.
+  if (event.target.id === "blacklistDomain") return;
+  if (event.target.name === "controlStyle") syncControlStyle();
+  setDirty(true);
+}
+
 document.addEventListener("DOMContentLoaded", restoreOptions);
-get("save").addEventListener("click", saveOptions);
+get("settingsForm").addEventListener("submit", saveOptions);
+get("settingsForm").addEventListener("input", onFormEdit);
+get("settingsForm").addEventListener("change", onFormEdit);
 get("addBlacklistDomain").addEventListener("click", addBlacklistDomain);
+get("resetBlacklist").addEventListener("click", resetBlacklist);
 get("blacklistDomain").addEventListener("keydown", (event) => {
   if (event.key !== "Enter") return;
   event.preventDefault();
   addBlacklistDomain();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "s" || !(event.metaKey || event.ctrlKey)) return;
+  event.preventDefault();
+  get("settingsForm").requestSubmit();
 });

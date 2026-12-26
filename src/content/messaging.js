@@ -7,7 +7,7 @@ import {
   pendingVideoActionIds,
   activeIndependentMuxes,
 } from "./state.js";
-import { BLOB_STATUS_EVENT } from "./constants.js";
+import { BLOB_CONTROL_EVENT, BLOB_STATUS_EVENT } from "./constants.js";
 import { releaseMuxUrl } from "./blob-mux.js";
 import { processAllMedia } from "./media-tracking.js";
 import { downloadMedia } from "./media-download.js";
@@ -69,6 +69,20 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           message: message.message,
           progress: message.progress,
         },
+      }),
+    );
+    sendResponse({ ok: true });
+    return;
+  }
+  if (message?.action === "cancelPopupMedia" && message.videoId) {
+    if (!activeBlobJobIds.has(message.videoId)) {
+      sendResponse({ ok: false, error: "This download cannot be canceled from the popup." });
+      return;
+    }
+    // Same page-world control event as the on-page download panel's Cancel button.
+    window.dispatchEvent(
+      new CustomEvent(BLOB_CONTROL_EVENT, {
+        detail: { videoId: message.videoId, action: "cancel" },
       }),
     );
     sendResponse({ ok: true });

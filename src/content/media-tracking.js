@@ -21,7 +21,7 @@ import {
   setButtonLabel,
 } from "./action-ui.js";
 import { computeActionGroupPosition } from "./action-position.js";
-import { getMediaHoverTargets, isMediaActuallyVisible } from "./action-visibility.js";
+import { getMediaHoverTargets } from "./action-visibility.js";
 import {
   isInstagramVideoPlayerMedia,
   syncInstagramNativeVideoControls,
@@ -38,105 +38,13 @@ import { copyImageToClipboard, copyVideoFrameToClipboard } from "./clipboard.js"
 import { openLightbox } from "./lightbox.js";
 import { showToast } from "./toast.js";
 import {
-  createSizeBadge,
-  formatImageSize,
-  positionSizeBadge,
-  showSizeBadge,
-  hideSizeBadge,
-  setSizeBadgeHover,
-  isMediaInViewportLayer,
-} from "./size-badge.js";
-
-const DIALOG_SELECTOR = 'dialog[open], [role="dialog"], [aria-modal="true"]';
-
-/** Images can be stacked in carousels/modals; only the presented one gets a badge. */
-function isMediaInDialog(media) {
-  return Boolean(media.closest(DIALOG_SELECTOR));
-}
-
-/** Intersection of the media rect with the viewport, or null when off-screen. */
-function getVisibleMediaBounds(media) {
-  const rect = media.getBoundingClientRect();
-  const left = Math.max(rect.left, 0);
-  const top = Math.max(rect.top, 0);
-  const right = Math.min(rect.right, window.innerWidth);
-  const bottom = Math.min(rect.bottom, window.innerHeight);
-  if (right - left < 1 || bottom - top < 1) return null;
-  return { rect, left, top, right, bottom };
-}
-
-/** True when this media, not another image, is the topmost media at its center. */
-function isTopmostMediaInBounds(media, bounds) {
-  const x = (bounds.left + bounds.right) / 2;
-  const y = (bounds.top + bounds.bottom) / 2;
-  const stack = document.elementsFromPoint(x, y);
-  for (const element of stack) {
-    if (element.tagName === "IMG" || element.tagName === "VIDEO") {
-      return element === media;
-    }
-  }
-  return false;
-}
-
-function updateSizeBadge(media, { refresh = false } = {}) {
-  const badge = media._imdSizeLabel;
-  if (!badge) return;
-  if (!media.isConnected || !visibleMedia.has(media) || !isMediaActuallyVisible(media)) {
-    hideSizeBadge(badge);
-    return;
-  }
-
-  const inDialog = isMediaInDialog(media);
-  const bounds = getVisibleMediaBounds(media);
-  // Carousel slides and covered images share the viewport with the active one;
-  // hide their badges so only the presented image shows its size.
-  if (!bounds || ((inDialog || refresh) && !isTopmostMediaInBounds(media, bounds))) {
-    hideSizeBadge(badge);
-    return;
-  }
-
-  if (refresh || media._imdSizeBadgeAbsolute === undefined) {
-    media._imdSizeBadgeAbsolute = !isMediaInViewportLayer(media);
-  }
-  const absolute = media._imdSizeBadgeAbsolute;
-  badge.style.position = absolute ? "absolute" : "fixed";
-  positionSizeBadge(badge, bounds.rect, media, { absolute, refresh });
-  showSizeBadge(badge);
-}
-
-let sizeBadgeFrame = null;
-let sizeBadgeRefreshPending = false;
-let sizeBadgeDialogTimer = null;
-
-function scheduleSizeBadgeReconcile(refresh = false) {
-  sizeBadgeRefreshPending = sizeBadgeRefreshPending || refresh;
-  if (sizeBadgeFrame !== null) return;
-  sizeBadgeFrame = requestAnimationFrame(() => {
-    sizeBadgeFrame = null;
-    const refreshNow = sizeBadgeRefreshPending;
-    sizeBadgeRefreshPending = false;
-    trackedMedia.forEach((type, media) => {
-      if (type !== "image" || !media._imdSizeLabel) return;
-      updateSizeBadge(media, { refresh: refreshNow });
-    });
-  });
-}
-
-/**
- * Instagram fades a post modal in. The image is still `opacity: 0` when the
- * first intersection callback runs, so retry once the open animation settles.
- */
-function scheduleDialogBadgeReconcile() {
-  scheduleSizeBadgeReconcile(true);
-  if (sizeBadgeDialogTimer !== null) clearTimeout(sizeBadgeDialogTimer);
-  sizeBadgeDialogTimer = setTimeout(() => {
-    sizeBadgeDialogTimer = null;
-    scheduleSizeBadgeReconcile(true);
-  }, 350);
-}
-
-window.addEventListener("scroll", () => scheduleSizeBadgeReconcile(), true);
-window.addEventListener("resize", () => scheduleSizeBadgeReconcile(true));
+  DIALOG_SELECTOR,
+  attachMediaSizeBadge,
+  detachMediaSizeBadge,
+  hideMediaSizeBadge,
+  scheduleDialogBadgeReconcile,
+  updateSizeBadge,
+} from "./media-size-badge.js";
 
 export const mediaIntersectionObserver = new IntersectionObserver(
   (entries) => {
@@ -149,9 +57,7 @@ export const mediaIntersectionObserver = new IntersectionObserver(
         return;
       }
       visibleMedia.delete(media);
-      if (media._imdSizeLabel) {
-        hideSizeBadge(media._imdSizeLabel);
-      }
+      hideMediaSizeBadge(media);
       const group = mediaControls.get(media);
       if (group) hideActionGroup(group);
     });
@@ -246,44 +152,7 @@ export function processMedia(media) {
 
   trackedMedia.set(media, isImage ? "image" : "video");
 
-  if (isImage) {
-    const w = media.naturalWidth || 0;
-    const h = media.naturalHeight || 0;
-    if (w && h) {
-      // Persistent size badge at the image's bottom-left, dimmed until hover.
-      const sizeLabel = createSizeBadge(formatImageSize(w, h));
-      document.body.appendChild(sizeLabel);
-      media._imdSizeLabel = sizeLabel;
-
-      // Dim the badge at rest and reveal it while the media is hovered.
-      const badgeHoverTargets = getMediaHoverTargets(media);
-      const updateBadgeHover = () => {
-        setSizeBadgeHover(
-          sizeLabel,
-          badgeHoverTargets.some((target) => target.matches(":hover")),
-        );
-      };
-      badgeHoverTargets.forEach((target) => {
-        target.addEventListener("mouseenter", updateBadgeHover);
-        target.addEventListener("mouseleave", updateBadgeHover);
-      });
-
-      media._imdSizeLabelCleanup = () => {
-        badgeHoverTargets.forEach((target) => {
-          target.removeEventListener("mouseenter", updateBadgeHover);
-          target.removeEventListener("mouseleave", updateBadgeHover);
-        });
-        sizeLabel.remove();
-      };
-
-      // The intersection/scroll reconciliation decides whether this specific
-      // image is presented and shows the badge.
-      hideSizeBadge(sizeLabel);
-      if (visibleMedia.has(media)) {
-        updateSizeBadge(media, { refresh: true });
-      }
-    }
-  }
+  if (isImage) attachMediaSizeBadge(media);
 
   if (settings.useContextMenu) return;
 
@@ -417,11 +286,7 @@ export function attachMediaActionHandlers(media, btns) {
 }
 
 export function cleanupMedia(media) {
-  if (media._imdSizeLabelCleanup) {
-    media._imdSizeLabelCleanup();
-    delete media._imdSizeLabel;
-    delete media._imdSizeLabelCleanup;
-  }
+  detachMediaSizeBadge(media);
   const group = mediaControls.get(media);
   if (group) group.remove();
   if (media.dataset.imdCaptureId) {
@@ -453,7 +318,6 @@ export function cleanupMedia(media) {
   delete media.dataset.imdProcessed;
   delete media.dataset.imdWaiting;
   delete media.dataset.imdMediaType;
-  delete media._imdSizeBadgeAbsolute;
 }
 
 export function trackMedia(media) {

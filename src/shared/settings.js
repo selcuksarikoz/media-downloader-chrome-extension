@@ -20,6 +20,7 @@ export const DEFAULT_SETTINGS = {
   downloadFolder: "",
   showSaveAs: false,
   showPreviewButton: true,
+  showSizeBadge: true,
   showVideoControls: true,
   captureType: "jpg",
   blacklistedDomains: [...DEFAULT_BLACKLISTED_DOMAINS],
