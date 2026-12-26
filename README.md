@@ -1,5 +1,9 @@
 # Media Downloader
 
+- [Download Google Chrome](https://www.google.com/chrome/)
+- [Add to Chrome (Chrome Web Store)](https://chromewebstore.google.com/detail/media-downloader/jjeoohainmonddcbpmmdgckbihjkjapn)
+- [Project page](https://selcuksarikoz.com/portfolio/media-downloader)
+
 A Chrome Manifest V3 extension for downloading images and videos from websites,
 including Instagram, Telegram Web, TikTok, and YouTube. It adds download, trim,
 copy, lightbox, and frame-capture controls directly to page media.
