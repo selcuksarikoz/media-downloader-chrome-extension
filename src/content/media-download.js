@@ -8,11 +8,13 @@ import {
   pendingVideoActionIds,
 } from "./state.js";
 import {
+  getFrameCaptureFormat,
   getSuggestedVideoName,
   isTelegramProgressiveUrl,
   isInstagramDirectVideoUrl,
   isInstagramPage,
 } from "./utils.js";
+import { hasForbiddenFolder, readBlobAsDataUrl } from "../shared/utils.js";
 import { getInstagramReelLink } from "./instagram.js";
 import { BLOB_DOWNLOAD_EVENT, PAGE_MEDIA_DOWNLOAD_EVENT } from "./constants.js";
 import { sendBlobStoreMessage } from "./blob-store.js";
@@ -82,6 +84,19 @@ export async function downloadMedia(media, preferredUrl) {
     return;
   }
 
+  const cleanFolder =
+    typeof settings.downloadFolder === "string"
+      ? settings.downloadFolder.trim().replace(/^[/\\]+|[/\\]+$/g, "")
+      : "";
+  const hasFolder = Boolean(cleanFolder && !hasForbiddenFolder(cleanFolder));
+  if (media.tagName !== "VIDEO" && /^(?:blob|data):/i.test(src) && !hasFolder) {
+    releasePendingAction();
+    const ext = getLocalImageExtension(src);
+    await saveThroughAnchor({ href: src, filename: `image-${Date.now()}.${ext}` });
+    showToast("Image download started.");
+    return;
+  }
+
   const directVideoId = requestedVideoId;
   if (directVideoId) {
     activeDirectDownloadIds.add(directVideoId);
@@ -127,11 +142,21 @@ export async function downloadMedia(media, preferredUrl) {
   showToast(media.tagName === "VIDEO" ? "Video download started." : "Image download started.");
 }
 
+function getLocalImageExtension(url) {
+  const mime = url.match(/^data:image\/([^;,+]+)/i)?.[1]?.toLowerCase();
+  if (mime === "jpeg") return "jpg";
+  if (mime === "png" || mime === "webp" || mime === "gif" || mime === "avif") return mime;
+  return getFrameCaptureFormat(settings.captureType).extension;
+}
+
 /** Save bytes the worker fetched with the browser's own download flow. */
 async function saveThroughAnchor({ href, filename }) {
   if (isSandboxedDocument() && globalThis.chrome?.runtime?.sendMessage) {
+    const anchorHref = href.startsWith("blob:")
+      ? await readBlobAsDataUrl(await (await fetch(href)).blob())
+      : href;
     const response = await new Promise((resolve, reject) => {
-      chrome.runtime.sendMessage({ action: "saveAnchor", href, filename }, (result) => {
+      chrome.runtime.sendMessage({ action: "saveAnchor", href: anchorHref, filename }, (result) => {
         if (chrome.runtime.lastError) {
           reject(new Error(chrome.runtime.lastError.message));
           return;

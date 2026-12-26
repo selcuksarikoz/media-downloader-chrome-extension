@@ -111,12 +111,28 @@ availability, playback state, or lifecycle of another action.
 - When no name exists in the link, use a timestamped fallback:
   `image-<timestamp>.<ext>` for images and `video-<timestamp>.<ext>` for videos.
   A trim may keep `video-<timestamp>.mp4`.
-- The Save As flow must keep its original behaviour: the native dialog opens in
-  the folder used for the previous save. Never pass `filename` to
-  `chrome.downloads.download` when `saveAs` is true — Chromium/Brave resolves it
-  against the Downloads directory and the dialog stops remembering the last
-  folder. Image downloads keep the source URL and its original format; do not
-  re-encode them into the capture format.
+- The Save As flow must preserve the browser's last-used folder across every
+  download entry point (hover, context menu, lightbox, video frame capture,
+  hotlink fallback, popup):
+  - Never pass `filename` to `chrome.downloads.download` when `saveAs` is `true`,
+    **or** when no `downloadFolder` subfolder is configured and a direct HTTP(S)
+    URL already has its own path basename (`hasUrlBasename`). Chromium/Brave
+    resolves any extension-supplied `filename` against the default Downloads
+    directory and resets the Save As dialog to Downloads even when the browser's
+    own "Ask where to save" setting is enabled.
+  - Always keep `conflictAction: "overwrite"` on `chrome.downloads.download`
+    calls so existing files are not duplicated with `(1)` suffixes.
+  - For `blob:` / `data:` downloads when no `downloadFolder` is configured
+    (captured video frames in the lightbox, hotlink-protected media fetched with
+    a `Referer` rewrite, cropped exports), save through `<a download>`
+    (`saveThroughAnchor` / `downloadBlobFile`) rather than naming a blob via
+    `chrome.downloads.download`, so both the filename and the last Save As
+    folder are preserved.
+  - Uncropped lightbox downloads must not route through `crop.save()`: only
+    export via canvas when the user actually adjusted the crop selection
+    (`crop.hasSelection()`). Uncropped image downloads keep the source URL,
+    original format, and `chrome.downloads.download` overwrite flow; do not
+    re-encode them into the capture format.
 
 ## Hover/context-menu parity
 

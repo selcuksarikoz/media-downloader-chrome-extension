@@ -702,16 +702,17 @@ function startBrowserDownload(download, tabId, videoId) {
 
 /**
  * Serve a hotlink-protected URL by fetching it with a `Referer` the CDN
- * accepts. With Save As the bytes are saved through `<a download>` (in the
- * page, or the extension offscreen document for CSP-sandboxed pages) so the
- * browser keeps both the real filename and its last Save As folder; naming a
- * nameless blob through `chrome.downloads` resets that folder to Downloads.
+ * accepts. When no subfolder is configured, save through `<a download>` (in
+ * the page, or the extension offscreen document for CSP-sandboxed pages) so
+ * the browser keeps both the real filename and its last Save As folder;
+ * naming a nameless blob through `chrome.downloads` resets that folder to
+ * Downloads even when the browser's own "Ask where to save" setting is on.
  */
-async function downloadBlobMedia(url, filename, saveAs, tabId, videoId) {
+async function downloadBlobMedia(url, filename, saveAs, tabId, videoId, hasFolder) {
   const probe = await probeHotlinkProtection(url);
   if (!probe.blocked || !probe.fetchable) return null;
   const blob = await fetchMediaWithReferrer(url);
-  if (saveAs === true) {
+  if (!hasFolder) {
     const { url: dataUrl } = await blobToDataUrl(blob);
     return { anchor: { href: dataUrl, filename } };
   }
@@ -750,7 +751,7 @@ async function downloadMedia({ url, folder, saveAs, mediaType, videoId }, tabId)
 
   if (canFetchWithReferrer(url)) {
     try {
-      const downloadId = await downloadBlobMedia(url, filename, saveAs, tabId, videoId);
+      const downloadId = await downloadBlobMedia(url, filename, saveAs, tabId, videoId, hasFolder);
       if (downloadId !== null) return downloadId;
     } catch (error) {
       console.warn("[Media Downloader] Referrer download failed, using a direct download:", error);

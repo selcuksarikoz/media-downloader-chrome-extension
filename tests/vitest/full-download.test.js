@@ -451,6 +451,43 @@ describe("full media download contract", () => {
       filename: "photo.png",
     });
   });
+
+  it("saves blob image captures via anchor when no download folder is set so Save As remembers the last folder", async () => {
+    vi.useFakeTimers();
+    const now = 1_766_750_000_000;
+    vi.setSystemTime(now);
+    settings.downloadFolder = "";
+    settings.showSaveAs = false;
+    settings.captureType = "png";
+    const image = createImage({}, { src: "blob:https://site.test/frame-1" });
+    const frameBlob = new Blob(["frame"], { type: "image/png" });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ blob: async () => frameBlob }));
+    const createdUrls = [];
+    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+      const url = `blob:saved-${createdUrls.length + 1}`;
+      createdUrls.push({ url, blob });
+      return url;
+    });
+    const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const clicked = [];
+    const origClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      clicked.push({ href: this.href, download: this.download });
+    };
+    const sendMessage = vi.fn();
+    installChromeRuntime(sendMessage);
+
+    try {
+      await downloadMedia(image, "blob:https://site.test/frame-1");
+    } finally {
+      HTMLAnchorElement.prototype.click = origClick;
+    }
+
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(clicked).toEqual([{ href: createdUrls[0].url, download: `image-${now}.png` }]);
+    vi.advanceTimersByTime(60_000);
+    expect(revokeSpy).toHaveBeenCalledWith(createdUrls[0].url);
+  });
 });
 
 describe("downloadBlobFile contract", () => {
