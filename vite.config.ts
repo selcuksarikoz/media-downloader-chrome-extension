@@ -13,10 +13,16 @@ export function createEntryConfig(name: string, input: string, isFirst: boolean)
     // build.mjs supplies the whole configuration; do not merge the file config
     // again or every entry would inherit all the other inputs/plugins.
     configFile: false,
+    esbuild: {
+      legalComments: "none",
+      drop: ["debugger"],
+    },
     build: {
       outDir: "dist",
       emptyOutDir: isFirst,
-      sourcemap: true,
+      sourcemap: process.env.SOURCEMAP === "1",
+      minify: "esbuild",
+      cssMinify: "esbuild",
       modulePreload: false,
       rollupOptions: {
         input: { [name]: resolve(__dirname, input) },

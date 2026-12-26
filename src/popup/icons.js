@@ -11,7 +11,9 @@ export const ICONS = {
   download: svg(
     '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
   ),
-  cancel: svg('<rect width="12" height="12" x="6" y="6" rx="2" fill="currentColor" stroke="none"/>'),
+  cancel: svg(
+    '<rect width="12" height="12" x="6" y="6" rx="2" fill="currentColor" stroke="none"/>',
+  ),
   remove: svg('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 14),
   check: svg('<path d="M20 6 9 17l-5-5"/>'),
   retry: svg('<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>'),

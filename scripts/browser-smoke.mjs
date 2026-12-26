@@ -496,17 +496,15 @@ async function main() {
     console.error("Recent UI events:", await failedPage?.evaluate(() => window.imdSmokeEvents));
     console.error(
       await failedPage?.evaluate(() =>
-        [...document.querySelectorAll(".imd-action-group")]
-          .slice(0, 2)
-          .map((el) => ({
-            cls: el.className,
-            style: el.getAttribute("style"),
-            css: {
-              opacity: getComputedStyle(el).opacity,
-              pointer: getComputedStyle(el).pointerEvents,
-            },
-            rect: el.getBoundingClientRect().toJSON(),
-          })),
+        [...document.querySelectorAll(".imd-action-group")].slice(0, 2).map((el) => ({
+          cls: el.className,
+          style: el.getAttribute("style"),
+          css: {
+            opacity: getComputedStyle(el).opacity,
+            pointer: getComputedStyle(el).pointerEvents,
+          },
+          rect: el.getBoundingClientRect().toJSON(),
+        })),
       ),
     );
     throw error;

@@ -2,7 +2,9 @@
   "name": "imgdownloader",
   "private": true,
   "scripts": {
-    "build": "bun run build.mjs",
+    "check": "oxlint && oxfmt --check .",
+    "build": "oxlint && oxfmt --check . && bun run build.mjs",
+    "build:debug": "SOURCEMAP=1 bun run build.mjs",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "format": "oxfmt .",

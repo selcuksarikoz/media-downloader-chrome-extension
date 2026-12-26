@@ -1,13 +1,1 @@
-/** Trigger a browser download through a temporary `<a download>` element. */
-export function triggerAnchorDownload(href, filename) {
-  if (typeof href !== "string" || !href) {
-    throw new TypeError("Download URL must be a non-empty string.");
-  }
-  const anchor = document.createElement("a");
-  anchor.href = href;
-  anchor.download = typeof filename === "string" ? filename : "";
-  anchor.style.display = "none";
-  (document.body || document.documentElement).appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-}
+export function triggerAnchorDownload(n,e){if(typeof n!="string"||!n)throw new TypeError("Download URL must be a non-empty string.");const o=document.createElement("a");o.href=n,o.download=typeof e=="string"?e:"",o.style.display="none",(document.body||document.documentElement).appendChild(o),o.click(),o.remove()}
