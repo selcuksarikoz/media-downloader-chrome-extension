@@ -113,7 +113,9 @@ async function collectFrameMedia(action) {
 }
 
 function computeMediaHash(items) {
-  return items.map(i => `${i.id}:${i.duration}:${i.width}:${i.height}:${i.sourceLabel}:${i.poster}`).join("|");
+  return items
+    .map((i) => `${i.id}:${i.duration}:${i.width}:${i.height}:${i.sourceLabel}:${i.poster}`)
+    .join("|");
 }
 
 async function loadMedia(action) {
@@ -146,7 +148,7 @@ async function refreshMedia() {
     const frameItems = await collectFrameMedia("getPopupMedia");
     const newItems = frameItems.length ? frameItems : directMediaItems;
     syncStatuses(newItems);
-    
+
     // Only re-render if the media list actually changed
     const newHash = computeMediaHash(newItems);
     if (newHash !== lastMediaHash) {
@@ -176,7 +178,7 @@ function render() {
   clearBtn.disabled = mediaItems.length === 0;
 
   mediaItems.forEach((item) => listEl.appendChild(createMediaCard(item)));
-  
+
   lastMediaHash = computeMediaHash(mediaItems);
 }
 
@@ -269,7 +271,7 @@ function createMediaCard(item) {
   download.type = "button";
   download.className = "download-button";
   download.dataset.videoId = item.id;
-  
+
   const progressValue = Number.isFinite(progress) ? Math.round(progress) : null;
   if (state === "downloading" && progressValue !== null) {
     download.textContent = `${progressValue}%`;
@@ -302,7 +304,7 @@ function createMediaCard(item) {
 function updateProgressBar(videoId, progress) {
   const track = listEl.querySelector(`.progress-track[data-video-id="${videoId}"]`);
   if (!track) return;
-  
+
   if (Number.isFinite(progress)) {
     const percent = Math.max(0, Math.min(100, Math.round(progress)));
     track.classList.remove("indeterminate");
@@ -317,7 +319,7 @@ function updateProgressBar(videoId, progress) {
 function updateDownloadButton(videoId, state, progress) {
   const btn = listEl.querySelector(`.download-button[data-video-id="${videoId}"]`);
   if (!btn) return;
-  
+
   if (state === "downloading" && Number.isFinite(progress)) {
     btn.textContent = `${Math.round(progress)}%`;
   } else {
@@ -336,7 +338,7 @@ function updateDownloadButton(videoId, state, progress) {
 function updateCardState(videoId, state) {
   const card = listEl.querySelector(`.media-card[data-video-id="${videoId}"]`);
   if (!card) return;
-  
+
   card.className = `media-card state-${state}`;
 }
 
@@ -345,12 +347,12 @@ async function downloadItem(videoId) {
   reportedVideoIds.delete(videoId);
   itemProgress.set(videoId, 0);
   itemStates.set(videoId, "downloading");
-  
+
   // Targeted update instead of full render
   updateCardState(videoId, "downloading");
   updateProgressBar(videoId, 0);
   updateDownloadButton(videoId, "downloading", 0);
-  
+
   try {
     if (item?.direct) {
       const response = await sendRuntimeMessage({

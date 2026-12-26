@@ -129,10 +129,7 @@ export async function downloadMedia(media, preferredUrl) {
 
 /** Save bytes the worker fetched with the browser's own download flow. */
 async function saveThroughAnchor({ href, filename }) {
-  if (
-    isSandboxedDocument() &&
-    globalThis.chrome?.runtime?.sendMessage
-  ) {
+  if (isSandboxedDocument() && globalThis.chrome?.runtime?.sendMessage) {
     const response = await new Promise((resolve, reject) => {
       chrome.runtime.sendMessage({ action: "saveAnchor", href, filename }, (result) => {
         if (chrome.runtime.lastError) {

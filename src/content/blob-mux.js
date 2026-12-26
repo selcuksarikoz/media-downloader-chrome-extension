@@ -1,4 +1,4 @@
-import { FFMPEG_HOST_CHANNEL } from "./constants.js";
+import { BLOB_STATUS_EVENT, FFMPEG_HOST_CHANNEL } from "./constants.js";
 import {
   activeMuxWorkers,
   muxOutputWorkers,
@@ -108,6 +108,10 @@ export async function muxTracksLocally(videoId, tracks, startTime, duration) {
       ) {
         return;
       }
+      if (event.data.action === "progress") {
+        reportMuxProgress(videoId, event.data.percent);
+        return;
+      }
       window.removeEventListener("message", onMessage);
       if (activeMuxWorkers.get(videoId) === entry) {
         activeMuxWorkers.delete(videoId);
@@ -137,6 +141,20 @@ export async function muxTracksLocally(videoId, tracks, startTime, duration) {
       "*",
     );
   });
+}
+
+function reportMuxProgress(videoId, percent) {
+  if (!Number.isFinite(percent) || !activeMuxWorkers.has(videoId)) return;
+  window.dispatchEvent(
+    new CustomEvent(BLOB_STATUS_EVENT, {
+      detail: {
+        videoId,
+        status: "recording",
+        message: `Muxing with FFmpeg… ${percent}%`,
+        progress: 90 + percent * 0.09,
+      },
+    }),
+  );
 }
 
 export function cancelLocalMux(videoId) {

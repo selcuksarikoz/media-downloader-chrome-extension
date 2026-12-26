@@ -45,10 +45,7 @@ test("page fetch is used directly when CORS allows it", async () => {
 
 test("a CORS failure retries in the page with an injected ACAO rule", async () => {
   messages = [];
-  fetchResults = [
-    new TypeError("Failed to fetch"),
-    { ok: true, blob: async () => "cors-blob" },
-  ];
+  fetchResults = [new TypeError("Failed to fetch"), { ok: true, blob: async () => "cors-blob" }];
 
   const blob = await fetchImageBlob("https://cdn.test/y.png");
   assert.equal(blob, "cors-blob");

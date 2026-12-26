@@ -177,10 +177,7 @@ export function showActionGroup(group, media) {
   });
 
   attachActionGroup(group);
-  if (
-    typeof group.showPopover === "function" &&
-    !group.matches(":popover-open")
-  ) {
+  if (typeof group.showPopover === "function" && !group.matches(":popover-open")) {
     try {
       group.popover = "manual";
       group.showPopover();
@@ -196,10 +193,7 @@ export function showActionGroup(group, media) {
 
 export function hideActionGroup(group) {
   group.classList.remove("imd-show");
-  if (
-    typeof group.hidePopover === "function" &&
-    group.matches(":popover-open")
-  ) {
+  if (typeof group.hidePopover === "function" && group.matches(":popover-open")) {
     try {
       group.hidePopover();
     } catch (error) {

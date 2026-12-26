@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Media Downloader",
-  "version": "1.14.1",
-  "description": "Save, trim, crop, copy, and capture frames from images and videos on web pages with quick hover or right-click controls.",
+  "version": "1.14.2",
+  "description": "Pop any video into Picture-in-Picture, and download, trim, crop, copy, or capture frames from images and videos in one click.",
   "permissions": [
     "storage",
     "downloads",

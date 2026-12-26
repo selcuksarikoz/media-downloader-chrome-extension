@@ -155,11 +155,7 @@ export async function downloadBlobFile(blob, filename, folder, saveAs) {
 
   // Content scripts cannot use chrome.downloads, and a page anchor click is
   // blocked by CSP sandboxing. Hand the blob URL to the worker's download API.
-  if (
-    isSandboxedDocument() &&
-    typeof chrome !== "undefined" &&
-    chrome.runtime?.sendMessage
-  ) {
+  if (isSandboxedDocument() && typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
     await downloadMuxUrl(blobUrl, filename, folder, saveAs);
     revokeLater();
     return true;

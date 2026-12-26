@@ -1,25 +1,162 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Media Downloader • Demo gallery</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#edf2f7;color:#17283a;font-family:"Avenir Next",Avenir,system-ui,sans-serif}.demo-header{height:88px;margin:0 56px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ced9e4}.demo-brand{display:flex;align-items:center;gap:12px;font-size:19px;font-weight:650}.demo-brand img{width:34px;height:34px}.demo-nav{font-size:14px;color:#586b7c}.demo-intro{display:flex;align-items:center;justify-content:space-between;margin:26px 56px 25px;gap:64px}.demo-intro h1{font-size:43px;line-height:1.13;letter-spacing:-1.6px;font-weight:600;margin:0;max-width:760px}.demo-intro p{font-size:16px;line-height:1.65;color:#516477;margin:0;max-width:290px}.demo-gallery{margin:0 56px;background:#fff;box-shadow:0 8px 28px #162b4510;border-radius:10px;overflow:hidden}.demo-media{position:relative;background:#adc5ca;height:440px;overflow:hidden}.demo-media>img,.demo-media>video{display:block;width:100%;height:100%;object-fit:cover}.demo-caption{height:66px;display:flex;align-items:center;justify-content:space-between;padding:0 23px}.demo-caption strong{font-size:17px;font-weight:600}.demo-caption span{color:#667789;font-size:13px}.demo-footer{margin:19px 56px;display:flex;justify-content:space-between;color:#63768a;font-size:12px}.demo-footer span:first-child{color:#a03950}
-</style></head>
-<body>
-<header class="demo-header"><div class="demo-brand"><img decoding="async" src="/icon.png" alt="">Media Downloader</div><div class="demo-nav">Images &nbsp; / &nbsp; Video &nbsp; / &nbsp; Your workflow</div></header>
-<section class="demo-intro"><h1 id="headline">Keep what catches your eye.</h1><p id="description">Download, preview and copy images<br>right where you find them.</p></section>
-<main class="demo-gallery"><div class="demo-media" id="media"><img id="landscape" decoding="async" src="/alpine.svg" alt="Original illustration of an alpine lake at sunrise"></div><div class="demo-caption"><strong>Alpine morning</strong><span id="metadata">Original illustration &nbsp; • &nbsp; 1920 × 1080</span></div></main>
-<footer class="demo-footer"><span id="tip">Hover over an image to reveal your tools.</span><span>Sample gallery with original demo media</span></footer>
-<script>
-const mode=new URLSearchParams(location.search).get('mode');
-if(mode==='context'){
- document.getElementById('headline').textContent='Your tools, a right-click away.';
- document.getElementById('description').textContent='The same media actions. A menu that opens only when you need it.';
- document.getElementById('tip').textContent='Switch between hover controls and the right-click menu in Settings.';
-}
-if(mode==='video'){
- document.getElementById('headline').textContent='A whole video. Or just the moment.';
- document.getElementById('description').textContent='Save a video, trim a scene, or capture and copy the current frame.';
- document.getElementById('tip').textContent='Trim starts at your current position. Click again to save.';
- document.getElementById('metadata').textContent='Original silent demo video • 1280 × 720';
- const v=document.createElement('video');v.id='film';v.src='/alpine.mp4';v.controls=true;v.muted=true;v.preload='auto';document.getElementById('media').replaceChildren(v);
-}
-</script></body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Media Downloader • Demo gallery</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #edf2f7;
+        color: #17283a;
+        font-family: "Avenir Next", Avenir, system-ui, sans-serif;
+      }
+      .demo-header {
+        height: 88px;
+        margin: 0 56px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid #ced9e4;
+      }
+      .demo-brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 19px;
+        font-weight: 650;
+      }
+      .demo-brand img {
+        width: 34px;
+        height: 34px;
+      }
+      .demo-nav {
+        font-size: 14px;
+        color: #586b7c;
+      }
+      .demo-intro {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 26px 56px 25px;
+        gap: 64px;
+      }
+      .demo-intro h1 {
+        font-size: 43px;
+        line-height: 1.13;
+        letter-spacing: -1.6px;
+        font-weight: 600;
+        margin: 0;
+        max-width: 760px;
+      }
+      .demo-intro p {
+        font-size: 16px;
+        line-height: 1.65;
+        color: #516477;
+        margin: 0;
+        max-width: 290px;
+      }
+      .demo-gallery {
+        margin: 0 56px;
+        background: #fff;
+        box-shadow: 0 8px 28px #162b4510;
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      .demo-media {
+        position: relative;
+        background: #adc5ca;
+        height: 440px;
+        overflow: hidden;
+      }
+      .demo-media > img,
+      .demo-media > video {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .demo-caption {
+        height: 66px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 23px;
+      }
+      .demo-caption strong {
+        font-size: 17px;
+        font-weight: 600;
+      }
+      .demo-caption span {
+        color: #667789;
+        font-size: 13px;
+      }
+      .demo-footer {
+        margin: 19px 56px;
+        display: flex;
+        justify-content: space-between;
+        color: #63768a;
+        font-size: 12px;
+      }
+      .demo-footer span:first-child {
+        color: #a03950;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="demo-header">
+      <div class="demo-brand"><img decoding="async" src="/icon.png" alt="" />Media Downloader</div>
+      <div class="demo-nav">Images &nbsp; / &nbsp; Video &nbsp; / &nbsp; Your workflow</div>
+    </header>
+    <section class="demo-intro">
+      <h1 id="headline">Keep what catches your eye.</h1>
+      <p id="description">Download, preview and copy images<br />right where you find them.</p>
+    </section>
+    <main class="demo-gallery">
+      <div class="demo-media" id="media">
+        <img
+          id="landscape"
+          decoding="async"
+          src="/alpine.svg"
+          alt="Original illustration of an alpine lake at sunrise"
+        />
+      </div>
+      <div class="demo-caption">
+        <strong>Alpine morning</strong
+        ><span id="metadata">Original illustration &nbsp; • &nbsp; 1920 × 1080</span>
+      </div>
+    </main>
+    <footer class="demo-footer">
+      <span id="tip">Hover over an image to reveal your tools.</span
+      ><span>Sample gallery with original demo media</span>
+    </footer>
+    <script>
+      const mode = new URLSearchParams(location.search).get("mode");
+      if (mode === "context") {
+        document.getElementById("headline").textContent = "Your tools, a right-click away.";
+        document.getElementById("description").textContent =
+          "The same media actions. A menu that opens only when you need it.";
+        document.getElementById("tip").textContent =
+          "Switch between hover controls and the right-click menu in Settings.";
+      }
+      if (mode === "video") {
+        document.getElementById("headline").textContent = "A whole video. Or just the moment.";
+        document.getElementById("description").textContent =
+          "Save a video, trim a scene, or capture and copy the current frame.";
+        document.getElementById("tip").textContent =
+          "Trim starts at your current position. Click again to save.";
+        document.getElementById("metadata").textContent = "Original silent demo video • 1280 × 720";
+        const v = document.createElement("video");
+        v.id = "film";
+        v.src = "/alpine.mp4";
+        v.controls = true;
+        v.muted = true;
+        v.preload = "auto";
+        document.getElementById("media").replaceChildren(v);
+      }
+    </script>
+  </body>
+</html>

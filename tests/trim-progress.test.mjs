@@ -38,7 +38,10 @@ function installBrowserStubs() {
       listeners.set(type, [...(listeners.get(type) || []), listener]);
     },
     removeEventListener(type, listener) {
-      listeners.set(type, (listeners.get(type) || []).filter((l) => l !== listener));
+      listeners.set(
+        type,
+        (listeners.get(type) || []).filter((l) => l !== listener),
+      );
     },
     dispatchEvent(event) {
       (listeners.get(event.type) || []).slice().forEach((l) => l(event));
@@ -71,9 +74,7 @@ function installBrowserStubs() {
         return {
           postMessage: (message) => {
             sentMessages.push(message);
-            queueMicrotask(() =>
-              onMessage?.({ requestId: message.requestId, ok: true }),
-            );
+            queueMicrotask(() => onMessage?.({ requestId: message.requestId, ok: true }));
           },
           onDisconnect: { addListener() {} },
           onMessage: {

@@ -13,13 +13,26 @@
           <svg class="logo" viewBox="0 0 128 128" width="24" height="24" aria-hidden="true">
             <defs>
               <linearGradient id="bg" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stop-color="#222236"/>
-                <stop offset="100%" stop-color="#14141e"/>
+                <stop offset="0%" stop-color="#222236" />
+                <stop offset="100%" stop-color="#14141e" />
               </linearGradient>
             </defs>
-            <rect x="8" y="8" width="112" height="112" rx="28" fill="url(#bg)"/>
-            <path d="M64 34 V74 M44 56 L64 76 L84 56" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M36 94 H92" fill="none" stroke="#e94560" stroke-width="11" stroke-linecap="round"/>
+            <rect x="8" y="8" width="112" height="112" rx="28" fill="url(#bg)" />
+            <path
+              d="M64 34 V74 M44 56 L64 76 L84 56"
+              fill="none"
+              stroke="#ffffff"
+              stroke-width="11"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M36 94 H92"
+              fill="none"
+              stroke="#e94560"
+              stroke-width="11"
+              stroke-linecap="round"
+            />
           </svg>
           <h1>Media Downloader</h1>
         </div>
@@ -27,14 +40,30 @@
       </header>
 
       <section id="notice" class="notice" hidden></section>
-      
+
       <section id="media-list" class="media-list" aria-live="polite" role="list"></section>
 
       <section id="empty" class="empty" hidden>
         <svg class="empty-icon" viewBox="0 0 64 64" width="48" height="48" aria-hidden="true">
-          <circle cx="32" cy="32" r="30" fill="none" stroke="currentColor" stroke-width="2" opacity="0.3"/>
-          <path d="M20 22 L40 32 L20 42 Z" fill="currentColor" opacity="0.5"/>
-          <path d="M36 22 L46 32 L36 42" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.5"/>
+          <circle
+            cx="32"
+            cy="32"
+            r="30"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            opacity="0.3"
+          />
+          <path d="M20 22 L40 32 L20 42 Z" fill="currentColor" opacity="0.5" />
+          <path
+            d="M36 22 L46 32 L36 42"
+            stroke="currentColor"
+            stroke-width="3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            fill="none"
+            opacity="0.5"
+          />
         </svg>
         <p>No videos detected on this page</p>
         <button id="scan-empty" class="text-button" type="button">Scan again</button>
@@ -44,7 +73,9 @@
         <div class="footer-right">
           <button id="scan" class="footer-button" type="button">Scan again</button>
           <button id="clear" class="footer-button" type="button">Clear list</button>
-          <button id="download-all" class="footer-button primary" type="button">Download all</button>
+          <button id="download-all" class="footer-button primary" type="button">
+            Download all
+          </button>
         </div>
       </footer>
     </main>

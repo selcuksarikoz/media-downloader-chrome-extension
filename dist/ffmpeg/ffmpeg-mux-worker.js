@@ -4,6 +4,7 @@ const CORE_URL = new URL("./ffmpeg-core.js", import.meta.url).href;
 const WASM_URL = new URL("./ffmpeg-core.wasm", import.meta.url).href;
 let ffmpegCorePromise = null;
 let activeLogSink = null;
+let activeProgressSink = null;
 
 function getFfmpegCore() {
   if (!ffmpegCorePromise) {
@@ -13,10 +14,15 @@ function getFfmpegCore() {
       mainScriptUrlOrBlob: `${CORE_URL}#${btoa(
         JSON.stringify({ wasmURL: WASM_URL, workerURL: "" }),
       )}`,
-    }).catch((error) => {
-      ffmpegCorePromise = null;
-      throw error;
-    });
+    })
+      .then((core) => {
+        core.setProgress?.(({ progress, time }) => activeProgressSink?.(progress, time));
+        return core;
+      })
+      .catch((error) => {
+        ffmpegCorePromise = null;
+        throw error;
+      });
   }
   return ffmpegCorePromise;
 }
@@ -47,9 +53,15 @@ self.onmessage = async (event) => {
   const inputDirectory = "/inputs";
   let outputName = "output.mp4";
   const ffmpegLogs = [];
+  let inputSeconds = 0;
   const captureLog = (line) => {
     const text = String(line || "").trim();
     if (!text) return;
+    const inputDuration = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(text);
+    if (inputDuration) {
+      const [, hours, minutes, seconds] = inputDuration.map(Number);
+      inputSeconds = Math.max(inputSeconds, hours * 3600 + minutes * 60 + seconds);
+    }
     ffmpegLogs.push(text);
     if (ffmpegLogs.length > 30) ffmpegLogs.shift();
   };
@@ -71,20 +83,15 @@ self.onmessage = async (event) => {
     const audioIndex = tracks.findIndex((track) => /audio/i.test(track.mimeType));
     if (videoIndex < 0) throw new Error("No video track was captured.");
 
-    const videoNeedsH264 =
-      /(?:vp0?[89]|av0?1)/i.test(tracks[videoIndex].mimeType || "") ||
-      (await blobContainsCodecTag(tracks[videoIndex].blob, ["vp08", "vp09", "av01"]));
-
     const videoMimeType = tracks[videoIndex].mimeType || "";
     const audioMimeType = audioIndex >= 0 ? tracks[audioIndex].mimeType || "" : videoMimeType;
     const isTrim =
       Number.isFinite(startTime) && startTime >= 0 && Number.isFinite(duration) && duration > 0;
-    const videoRequiresMp4 =
-      isTrim || videoNeedsH264 || /mp4|avc1|avc3|h26[45]|hevc/i.test(videoMimeType);
-    const useWebm = !videoRequiresMp4 && /webm|vp8|vp9/i.test(videoMimeType);
-    const audioNeedsAac =
-      isTrim || (!useWebm && audioIndex >= 0 && /webm|opus|vorbis/i.test(audioMimeType));
-    outputName = useWebm ? "output.webm" : "output.mp4";
+    const plan = isTrim
+      ? { container: "mp4", video: "x264", audio: "aac" }
+      : await chooseCopyOutput(tracks[videoIndex], videoMimeType, audioMimeType, audioIndex >= 0);
+    const useWebm = plan.container === "webm";
+    outputName = `output.${plan.container}`;
     const args = [];
     // Input-side seeking lets FFmpeg jump to the nearest keyframe before it
     // starts decoding. Keeping -ss after every -i made a short trim near the
@@ -107,10 +114,11 @@ self.onmessage = async (event) => {
       "-map",
       audioIndex >= 0 ? `${audioIndex}:a:0` : `${videoIndex}:a:0?`,
     );
-    // Stream-copy cannot make a non-keyframe trim exact. Re-encode trims at the
-    // source resolution and frame rate so the requested first frame is valid
-    // without reducing the source's visual quality.
-    if (isTrim || videoNeedsH264) {
+    // Full downloads keep the original video bitstream (H.264, HEVC, VP8, VP9
+    // or AV1) untouched: stream copy is two orders of magnitude faster than a
+    // WASM re-encode and preserves the source quality and size. Only trims are
+    // re-encoded, because stream copy cannot start exactly on a non-keyframe.
+    if (plan.video === "x264") {
       args.push(
         "-c:v",
         "libx264",
@@ -128,14 +136,10 @@ self.onmessage = async (event) => {
     } else {
       args.push("-c:v", "copy");
     }
-    if (isTrim) {
+    if (plan.audio === "aac") {
       args.push("-c:a", "aac", "-b:a", "160k");
-    } else if (audioIndex >= 0) {
-      if (audioNeedsAac) {
-        args.push("-c:a", "aac", "-b:a", "160k");
-      } else {
-        args.push("-c:a", "copy");
-      }
+    } else if (plan.audio === "opus") {
+      args.push("-c:a", "libopus", "-b:a", "160k");
     } else {
       args.push("-c:a", "copy");
     }
@@ -148,6 +152,19 @@ self.onmessage = async (event) => {
     }
     args.push(outputName);
 
+    const expectedSeconds = isTrim ? duration : 0;
+    let lastPercent = -1;
+    activeProgressSink = (ratio, time) => {
+      const totalSeconds = expectedSeconds || inputSeconds;
+      const elapsedSeconds = Number(time) / 1_000_000;
+      const fraction =
+        totalSeconds > 0 && elapsedSeconds > 0 ? elapsedSeconds / totalSeconds : Number(ratio);
+      if (!Number.isFinite(fraction)) return;
+      const percent = Math.max(0, Math.min(99, Math.floor(fraction * 100)));
+      if (percent <= lastPercent) return;
+      lastPercent = percent;
+      self.postMessage({ muxId, action: "progress", percent });
+    };
     ffmpeg.exec(...args);
     const exitCode = ffmpeg.ret;
     ffmpeg.reset();
@@ -177,6 +194,7 @@ self.onmessage = async (event) => {
     self.close();
   } finally {
     activeLogSink = null;
+    activeProgressSink = null;
     if (ffmpeg) {
       try {
         ffmpeg.FS.unmount(inputDirectory);
@@ -190,6 +208,33 @@ self.onmessage = async (event) => {
     }
   }
 };
+
+/**
+ * Pick a container that can hold the original streams without re-encoding the
+ * video. WebM holds VP8/VP9/AV1 with Opus/Vorbis; MP4 holds H.264/HEVC and
+ * also VP9/AV1 next to AAC. VP8 has no MP4 mapping, so VP8 next to AAC is the
+ * only case that converts (audio only, which is cheap) to Opus for WebM.
+ */
+async function chooseCopyOutput(videoTrack, videoMimeType, audioMimeType, hasSeparateAudio) {
+  const declaresH26x = /avc[13]|h26[45]|hevc|hvc1|hev1/i.test(videoMimeType);
+  const videoIsWebCodec =
+    !declaresH26x &&
+    (/(?:vp0?[89]|av0?1)/i.test(videoMimeType) ||
+      /webm/i.test(videoMimeType) ||
+      (await blobContainsCodecTag(videoTrack.blob, ["vp08", "vp09", "av01"])));
+  const audioIsWebCodec = /webm|opus|vorbis/i.test(audioMimeType);
+  if (!videoIsWebCodec) {
+    return {
+      container: "mp4",
+      video: "copy",
+      audio: hasSeparateAudio && audioIsWebCodec ? "aac" : "copy",
+    };
+  }
+  const audioFitsWebm = hasSeparateAudio ? audioIsWebCodec : /webm/i.test(videoMimeType);
+  if (audioFitsWebm) return { container: "webm", video: "copy", audio: "copy" };
+  if (/vp0?8/i.test(videoMimeType)) return { container: "webm", video: "copy", audio: "opus" };
+  return { container: "mp4", video: "copy", audio: "copy" };
+}
 
 async function blobContainsCodecTag(blob, tags) {
   if (!(blob instanceof Blob) || !blob.size) return false;

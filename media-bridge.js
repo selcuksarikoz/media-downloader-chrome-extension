@@ -932,7 +932,7 @@ async function downloadKnownBlob(url, filename, videoId, signal) {
   signal.throwIfAborted();
   if (!blob.size) throw new Error("The Blob video contains no data.");
   if (isInstagramPage()) {
-    emitStatus(videoId, "recording", "Finalizing MP4 for system preview…", 98);
+    emitStatus(videoId, "recording", "Finalizing video…", 98);
     await requestFastMux(
       videoId,
       filename,
@@ -940,7 +940,7 @@ async function downloadKnownBlob(url, filename, videoId, signal) {
       undefined,
       signal,
     );
-    emitStatus(videoId, "complete", "Preview-compatible MP4 saved.", 100);
+    emitStatus(videoId, "complete", "Video saved.", 100);
     return;
   }
   await validateVideoBlob(blob, signal);
@@ -951,7 +951,7 @@ async function downloadKnownBlob(url, filename, videoId, signal) {
 
 async function downloadInstagramDirectVideo(url, filename, videoId, signal) {
   await requestFastMux(videoId, filename, [{ mimeType: "video/mp4", url }], undefined, signal);
-  emitStatus(videoId, "complete", "Preview-compatible MP4 saved.", 100);
+  emitStatus(videoId, "complete", "Video saved.", 100);
 }
 
 async function downloadTelegramProgressiveVideo(url, filename, videoId, signal) {
@@ -1135,9 +1135,7 @@ async function downloadCapturedMediaSource(
       emitStatus(
         videoId,
         "recording",
-        isInstagramPage()
-          ? "Finalizing MP4 for system preview…"
-          : "Muxing audio and video with FFmpeg…",
+        isInstagramPage() ? "Finalizing video…" : "Muxing audio and video with FFmpeg…",
         98,
       );
       try {

@@ -61,7 +61,14 @@ async function main() {
   const directPng = await fixture("direct.png");
   const dataUrl = `data:image/png;base64,${(await fixture("data.png")).toString("base64")}`;
   const hasVideo = existsSync(join(fixtureDir, "sample.mp4"));
-  const types = { png: "image/png", jpg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", mp4: "video/mp4" };
+  const types = {
+    png: "image/png",
+    jpg: "image/jpeg",
+    gif: "image/gif",
+    webp: "image/webp",
+    svg: "image/svg+xml",
+    mp4: "video/mp4",
+  };
   const fileRoute = (name, video = false) => ({
     file: join(fixtureDir, name),
     type: types[name.slice(name.lastIndexOf(".") + 1)],
@@ -70,7 +77,10 @@ async function main() {
   let html = "";
   let origin = "";
   let routesA = {};
-  const routesB = { "/cross.mp4": fileRoute("sample.mp4", true), "/cross.png": { file: join(fixtureDir, "cross.png"), type: "image/png" } };
+  const routesB = {
+    "/cross.mp4": fileRoute("sample.mp4", true),
+    "/cross.png": { file: join(fixtureDir, "cross.png"), type: "image/png" },
+  };
   const serverB = await startServer("127.0.0.1", routesB);
   const crossOrigin = `http://127.0.0.1:${serverB.port}`;
   html = buildHtml(crossOrigin, dataUrl);
@@ -112,9 +122,12 @@ async function main() {
   try {
     const context = browser.defaultBrowserContext();
     await context.overridePermissions(origin, ["clipboard-read", "clipboard-write"]);
-    const workerTarget = await browser.waitForTarget((target) => target.type() === "service_worker", {
-      timeout: 15000,
-    });
+    const workerTarget = await browser.waitForTarget(
+      (target) => target.type() === "service_worker",
+      {
+        timeout: 15000,
+      },
+    );
     const worker = await workerTarget.worker();
     const setSettings = (values) =>
       worker.evaluate(async (patch) => {
@@ -126,30 +139,44 @@ async function main() {
     await page.evaluateOnNewDocument(() => {
       window.imdSmokeEvents = [];
       for (const type of ["blur", "scroll", "pointerdown", "click"]) {
-        window.addEventListener(type, event => {
-          window.imdSmokeEvents.push({ type, target: event.target?.className || event.target?.nodeName,
-            time: performance.now(), scrollY, menu: Boolean(document.querySelector(".imd-context-menu")) });
-          if (window.imdSmokeEvents.length > 40) window.imdSmokeEvents.shift();
-        }, true);
+        window.addEventListener(
+          type,
+          (event) => {
+            window.imdSmokeEvents.push({
+              type,
+              target: event.target?.className || event.target?.nodeName,
+              time: performance.now(),
+              scrollY,
+              menu: Boolean(document.querySelector(".imd-context-menu")),
+            });
+            if (window.imdSmokeEvents.length > 40) window.imdSmokeEvents.shift();
+          },
+          true,
+        );
       }
     });
     page.on("pageerror", (error) => pageErrors.push(error.message));
     await page.goto(origin + "/");
     try {
-      await page.waitForFunction(() => {
-        const images = [...document.querySelectorAll("img")];
-        const videos = [...document.querySelectorAll("video")];
-        return (
-          images.every((img) => img.complete && img.naturalWidth > 0 && img.dataset.imdProcessed === "true") &&
-          videos.every(
-            (video) =>
-              video.readyState >= 2 &&
-              video.videoWidth > 0 &&
-              video.dataset.imdProcessed === "true" &&
-              video.dataset.imdCaptureId,
-          )
-        );
-      }, { timeout: 30000 });
+      await page.waitForFunction(
+        () => {
+          const images = [...document.querySelectorAll("img")];
+          const videos = [...document.querySelectorAll("video")];
+          return (
+            images.every(
+              (img) => img.complete && img.naturalWidth > 0 && img.dataset.imdProcessed === "true",
+            ) &&
+            videos.every(
+              (video) =>
+                video.readyState >= 2 &&
+                video.videoWidth > 0 &&
+                video.dataset.imdProcessed === "true" &&
+                video.dataset.imdCaptureId,
+            )
+          );
+        },
+        { timeout: 30000 },
+      );
     } catch (error) {
       const snapshot = await page.evaluate(() => ({
         active: document.visibilityState,
@@ -215,7 +242,9 @@ async function main() {
       await sleep(150);
       await page.mouse.move(center.x, center.y);
       await page.waitForSelector(".imd-action-group.imd-show .imd-copy-btn", { timeout: 5000 });
-      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
       return center;
     };
     const waitToast = (text, timeout = 15000) =>
@@ -248,10 +277,31 @@ async function main() {
         }
         await sleep(100);
       }
-      throw new Error(`Timed out waiting for download; files: ${(await listDownloads()).join(", ")}`);
+      throw new Error(
+        `Timed out waiting for download; files: ${(await listDownloads()).join(", ")}`,
+      );
     };
 
-    await runImageChecks({ page, browser, worker, origin, fixtureDir, routesA, check, setSettings, sleep, sha256, directPng, hoverMedia, elementCenter, clearToast, waitToast, waitClipboard, clearDownloads, waitNewDownload });
+    await runImageChecks({
+      page,
+      browser,
+      worker,
+      origin,
+      fixtureDir,
+      routesA,
+      check,
+      setSettings,
+      sleep,
+      sha256,
+      directPng,
+      hoverMedia,
+      elementCenter,
+      clearToast,
+      waitToast,
+      waitClipboard,
+      clearDownloads,
+      waitNewDownload,
+    });
     let clipboard;
     // 6. Direct and Blob video actions.
     if (!hasVideo) {
@@ -284,9 +334,13 @@ async function main() {
         );
         check(
           `video (${id}): exposes full download, trim, capture, copy and PiP actions`,
-          ["Download Video", "Trim from current time", "Capture Frame", "Copy current frame to clipboard", "Picture-in-Picture"].every((title) =>
-            visibleTitles.includes(title),
-          ),
+          [
+            "Download Video",
+            "Trim from current time",
+            "Capture Frame",
+            "Copy current frame to clipboard",
+            "Picture-in-Picture",
+          ].every((title) => visibleTitles.includes(title)),
           JSON.stringify(visibleTitles),
         );
         await clearToast();
@@ -299,18 +353,27 @@ async function main() {
         }, `#${id}`);
         check(
           `video (${id}): copy current frame -> 640x360 PNG without changing playback`,
-          clipboard.width === 640 && clipboard.height === 360 && Math.abs(playbackAfterCopy.time - 1.2) < 0.1 && playbackAfterCopy.paused,
+          clipboard.width === 640 &&
+            clipboard.height === 360 &&
+            Math.abs(playbackAfterCopy.time - 1.2) < 0.1 &&
+            playbackAfterCopy.paused,
           JSON.stringify({ clipboard, playbackAfterCopy }),
         );
         await hoverVideo(`#${id}`);
         await clearToast();
         await page.locator(".imd-action-group.imd-show .imd-capture-btn").click();
         await page.waitForSelector(".imd-lightbox-overlay .imd-lightbox-image", { timeout: 15000 });
-        await page.waitForFunction(() => {
-          const image = document.querySelector(".imd-lightbox-image");
-          return image?.complete && image.naturalWidth === 640 && image.naturalHeight === 360;
-        }, { timeout: 15000 });
-        const capturedInfo = await page.$eval(".imd-lightbox-size", (element) => element.textContent);
+        await page.waitForFunction(
+          () => {
+            const image = document.querySelector(".imd-lightbox-image");
+            return image?.complete && image.naturalWidth === 640 && image.naturalHeight === 360;
+          },
+          { timeout: 15000 },
+        );
+        const capturedInfo = await page.$eval(
+          ".imd-lightbox-size",
+          (element) => element.textContent,
+        );
         const playbackAfterCapture = await page.evaluate((sel) => {
           const video = document.querySelector(sel);
           return { time: video.currentTime, paused: video.paused };
@@ -330,7 +393,8 @@ async function main() {
         await page.locator(".imd-action-group.imd-show .imd-down-btn").click();
         const expectedName = id === "direct-video" ? "sample.mp4" : /^video-\d+\.mp4$/;
         const videoDownload = await waitNewDownload(
-          (name) => (typeof expectedName === "string" ? name === expectedName : expectedName.test(name)),
+          (name) =>
+            typeof expectedName === "string" ? name === expectedName : expectedName.test(name),
           30000,
         );
         check(
@@ -358,7 +422,9 @@ async function main() {
         video.pause();
         video.currentTime = 0.8;
       });
-      await page.waitForFunction(() => Math.abs(document.querySelector("#direct-video").currentTime - 0.8) < 0.1);
+      await page.waitForFunction(
+        () => Math.abs(document.querySelector("#direct-video").currentTime - 0.8) < 0.1,
+      );
       await sleep(250);
       await hoverMedia("#direct-video");
       await clearToast();
@@ -398,7 +464,27 @@ async function main() {
       await clearDownloads();
     }
 
-    await runVideoChecks({ page, browser, worker, workerTarget, origin, crossOrigin, fixtureDir, downloadDir, check, setSettings, sleep, sha256, hoverMedia, elementCenter, clearToast, waitToast, waitClipboard, clearDownloads, waitNewDownload });
+    await runVideoChecks({
+      page,
+      browser,
+      worker,
+      workerTarget,
+      origin,
+      crossOrigin,
+      fixtureDir,
+      downloadDir,
+      check,
+      setSettings,
+      sleep,
+      sha256,
+      hoverMedia,
+      elementCenter,
+      clearToast,
+      waitToast,
+      waitClipboard,
+      clearDownloads,
+      waitNewDownload,
+    });
 
     // 7. No uncaught page errors during the entire run.
     check("page errors: none", pageErrors.length === 0, pageErrors.join(" | "));
@@ -408,7 +494,21 @@ async function main() {
     await mkdir(join(ROOT, "out"), { recursive: true });
     await failedPage?.screenshot({ path: join(ROOT, "out/browser-failure.png") });
     console.error("Recent UI events:", await failedPage?.evaluate(() => window.imdSmokeEvents));
-    console.error(await failedPage?.evaluate(() => [...document.querySelectorAll(".imd-action-group")].slice(0, 2).map(el => ({ cls: el.className, style: el.getAttribute("style"), css: {opacity: getComputedStyle(el).opacity, pointer: getComputedStyle(el).pointerEvents}, rect: el.getBoundingClientRect().toJSON() }))));
+    console.error(
+      await failedPage?.evaluate(() =>
+        [...document.querySelectorAll(".imd-action-group")]
+          .slice(0, 2)
+          .map((el) => ({
+            cls: el.className,
+            style: el.getAttribute("style"),
+            css: {
+              opacity: getComputedStyle(el).opacity,
+              pointer: getComputedStyle(el).pointerEvents,
+            },
+            rect: el.getBoundingClientRect().toJSON(),
+          })),
+      ),
+    );
     throw error;
   } finally {
     await browser.close();
@@ -419,7 +519,14 @@ async function main() {
   const failed = results.filter((result) => !result.ok);
   console.log(`\n${results.length - failed.length}/${results.length} checks passed.`);
   await mkdir(join(ROOT, "out"), { recursive: true });
-  await writeFile(join(ROOT, "out/browser-results.json"), JSON.stringify({ browser: "Chrome for Testing", headed: process.env.HEADED === "1", results }, null, 2));
+  await writeFile(
+    join(ROOT, "out/browser-results.json"),
+    JSON.stringify(
+      { browser: "Chrome for Testing", headed: process.env.HEADED === "1", results },
+      null,
+      2,
+    ),
+  );
   if (failed.length) process.exitCode = 1;
 }
 

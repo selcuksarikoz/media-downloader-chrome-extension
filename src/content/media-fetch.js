@@ -104,7 +104,10 @@ export function fetchImageBlobViaBackground(url) {
       reject(error);
       return;
     }
-    timeout = setTimeout(() => settle(reject, new Error("Image fetch timed out.")), FETCH_TIMEOUT_MS);
+    timeout = setTimeout(
+      () => settle(reject, new Error("Image fetch timed out.")),
+      FETCH_TIMEOUT_MS,
+    );
     port.onMessage.addListener((response) => {
       if (response?.ok && typeof response.data === "string") {
         try {

@@ -1,8 +1,19 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it } from "vitest";
-import { buildMediaActionButtons, showActionGroup, updatePreviewButtonVisibility } from "../../src/content/action-ui.js";
+import {
+  buildMediaActionButtons,
+  showActionGroup,
+  updatePreviewButtonVisibility,
+} from "../../src/content/action-ui.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
-import { mediaControls, setContextMenuEl, setContextMenuMedia, setLightboxOpen, setSettings, visibleMedia } from "../../src/content/state.js";
+import {
+  mediaControls,
+  setContextMenuEl,
+  setContextMenuMedia,
+  setLightboxOpen,
+  setSettings,
+  visibleMedia,
+} from "../../src/content/state.js";
 
 beforeEach(() => {
   document.body.innerHTML = "";
@@ -26,7 +37,8 @@ it("keeps page hover actions hidden while the lightbox owns the interaction", ()
 });
 
 it.each(["https://example.test/clip.mp4", "blob:https://example.test/stream"])(
-  "exposes current-frame preview for video source %s", (url) => {
+  "exposes current-frame preview for video source %s",
+  (url) => {
     const video = document.createElement("video");
     video.src = url;
     const buttons = buildMediaActionButtons(video);

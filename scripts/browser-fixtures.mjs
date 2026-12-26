@@ -113,7 +113,15 @@ export async function createFixtures(dir) {
     run(["-i", join(dir, "small.png"), join(dir, "anim.gif")]);
   }
   if (!hasCommand("ffmpeg")) throw new Error("ffmpeg is required for browser fixtures.");
-  if (!hasCommand("cwebp")) execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", join(dir, "small.png"), join(dir, "photo.webp")]);
+  if (!hasCommand("cwebp"))
+    execFileSync("ffmpeg", [
+      "-y",
+      "-loglevel",
+      "error",
+      "-i",
+      join(dir, "small.png"),
+      join(dir, "photo.webp"),
+    ]);
   if (hasCommand("cwebp")) {
     execFileSync("cwebp", ["-quiet", join(dir, "small.png"), "-o", join(dir, "photo.webp")]);
   }
@@ -149,8 +157,19 @@ export async function createFixtures(dir) {
       join(dir, "sample.mp4"),
     ]);
   }
-  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", join(dir, "sample.mp4"), "-an", "-c:v", "copy", "-movflags", "frag_keyframe+empty_moov+default_base_moof", join(dir, "stream.mp4")]);
-
+  execFileSync("ffmpeg", [
+    "-y",
+    "-loglevel",
+    "error",
+    "-i",
+    join(dir, "sample.mp4"),
+    "-an",
+    "-c:v",
+    "copy",
+    "-movflags",
+    "frag_keyframe+empty_moov+default_base_moof",
+    join(dir, "stream.mp4"),
+  ]);
 }
 
 export function buildHtml(crossOrigin, dataUrl) {
@@ -241,4 +260,3 @@ export async function startServer(host, routes) {
   await new Promise((resolveListen) => server.listen(0, host, resolveListen));
   return { server, port: server.address().port };
 }
-

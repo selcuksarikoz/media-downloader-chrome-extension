@@ -152,7 +152,7 @@ export function getPopupMediaList() {
     }
     const poster = video.poster || "";
     const downloadStatus = popupVideoStatuses.get(videoId);
-    
+
     // Try to get a better title for Instagram
     let title = `Video ${position}`;
     if (isIG) {
@@ -162,13 +162,16 @@ export function getPopupMediaList() {
         const match = href.match(/(?:reel|reels|p)\/([^/]+)/);
         if (match) title = `Reel: ${match[1]}`;
       } else {
-        const caption = video.closest('[role="article"]')?.querySelector('h1, [data-testid="post-caption"]')?.textContent?.trim();
+        const caption = video
+          .closest('[role="article"]')
+          ?.querySelector('h1, [data-testid="post-caption"]')
+          ?.textContent?.trim();
         if (caption) title = caption.slice(0, 50);
       }
     } else if (video.dataset.imdVideoTitle) {
       title = video.dataset.imdVideoTitle;
     }
-    
+
     media.push({
       id: videoId,
       title,

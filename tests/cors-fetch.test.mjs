@@ -13,9 +13,7 @@ globalThis.chrome = {
   },
 };
 
-const { prepareCorsFetch, releaseCorsFetch } = await import(
-  "../src/background/cors-fetch.js"
-);
+const { prepareCorsFetch, releaseCorsFetch } = await import("../src/background/cors-fetch.js");
 
 test("CORS rule adds the page origin to the response and the CDN referer", async () => {
   rules = [];

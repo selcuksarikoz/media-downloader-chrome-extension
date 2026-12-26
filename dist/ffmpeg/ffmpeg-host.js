@@ -112,6 +112,10 @@ async function startMux(muxId, tracks, startTime, duration) {
   };
   worker.onmessage = (event) => {
     if (event.data?.muxId !== muxId) return;
+    if (event.data.action === "progress") {
+      sendResult(muxId, { action: "progress", percent: event.data.percent });
+      return;
+    }
     if (!event.data.ok) {
       jobs.delete(muxId);
       worker.terminate();

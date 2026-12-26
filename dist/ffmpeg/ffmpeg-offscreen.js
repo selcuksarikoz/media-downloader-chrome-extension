@@ -92,6 +92,14 @@ async function startIndependentMux(message) {
     };
     worker.onmessage = (event) => {
       if (event.data?.muxId !== muxId) return;
+      if (event.data.action === "progress") {
+        reportProgress(
+          job,
+          92 + event.data.percent * 0.07,
+          `Muxing with FFmpeg… ${event.data.percent}%`,
+        );
+        return;
+      }
       if (!event.data.ok) {
         jobs.delete(muxId);
         worker.terminate();

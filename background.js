@@ -6,10 +6,7 @@ import {
   fetchWithReferer,
   probeHotlinkProtection,
 } from "./src/background/hotlink-download.js";
-import {
-  prepareCorsFetch,
-  releaseCorsFetch,
-} from "./src/background/cors-fetch.js";
+import { prepareCorsFetch, releaseCorsFetch } from "./src/background/cors-fetch.js";
 import { clearStaleHeaderRules } from "./src/background/dnr-headers.js";
 import {
   hasForbiddenFolder,
@@ -333,7 +330,12 @@ function handleStoreMessage(message, tabId) {
   const previous = jobQueues.get(jobId) || Promise.resolve();
   const next = previous.then(() =>
     handleBlobStoreAction(message, tabId, {
-      getJobMeta, putJobMeta, appendChunk, downloadJob, cancelJob, deleteJob,
+      getJobMeta,
+      putJobMeta,
+      appendChunk,
+      downloadJob,
+      cancelJob,
+      deleteJob,
     }),
   );
   const chained = next.catch(() => {});

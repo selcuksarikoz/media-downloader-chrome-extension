@@ -33,8 +33,8 @@
       body {
         margin: 0;
         padding: 40px 20px 64px;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
-          sans-serif;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
         line-height: 1.65;
         color: var(--text);
         background: var(--bg);
@@ -162,21 +162,26 @@
           via Chrome Sync only if you have Chrome Sync enabled.
         </li>
         <li>
-          <strong>Temporary Media Buffers (<code>chrome.storage.session</code> and IndexedDB /
-          <code>unlimitedStorage</code>):</strong> When downloading or trimming Blob or MediaSource
-          videos, media chunks may be buffered temporarily in local browser storage so the job can
-          complete reliably. This temporary data stays on your device and is deleted automatically
-          when the job completes or is canceled.
+          <strong
+            >Temporary Media Buffers (<code>chrome.storage.session</code> and IndexedDB /
+            <code>unlimitedStorage</code>):</strong
+          >
+          When downloading or trimming Blob or MediaSource videos, media chunks may be buffered
+          temporarily in local browser storage so the job can complete reliably. This temporary data
+          stays on your device and is deleted automatically when the job completes or is canceled.
         </li>
       </ul>
 
       <h2>3. Permissions and How They Are Used</h2>
       <ul>
         <li>
-          <strong><code>&lt;all_urls&gt;</code>, <code>activeTab</code>, <code>scripting</code>,
-          <code>webNavigation</code>:</strong> Used solely on the pages you visit to detect image
-          and video elements, render overlay or right-click controls, extract user-requested media,
-          and support Auto-PiP. Page content is processed strictly in memory on your device.
+          <strong
+            ><code>&lt;all_urls&gt;</code>, <code>activeTab</code>, <code>scripting</code>,
+            <code>webNavigation</code>:</strong
+          >
+          Used solely on the pages you visit to detect image and video elements, render overlay or
+          right-click controls, extract user-requested media, and support Auto-PiP. Page content is
+          processed strictly in memory on your device.
         </li>
         <li>
           <strong><code>downloads</code>:</strong> Saves images, videos, cropped images, and trimmed
@@ -241,9 +246,7 @@
         >.
       </p>
 
-      <footer>
-        Media Downloader Chrome Extension
-      </footer>
+      <footer>Media Downloader Chrome Extension</footer>
     </main>
   </body>
 </html>

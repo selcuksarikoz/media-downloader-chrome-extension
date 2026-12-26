@@ -81,7 +81,7 @@ export function isInstagramDirectVideoUrl(value) {
       (url.hostname.endsWith(".fbcdn.net") ||
         url.hostname.endsWith(".cdninstagram.com") ||
         url.hostname.endsWith(".fna.fbcdn.net") ||
-        url.hostname.includes("instagram") && url.hostname.includes("fbcdn"))
+        (url.hostname.includes("instagram") && url.hostname.includes("fbcdn")))
     );
   } catch {
     return false;
