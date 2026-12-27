@@ -8,6 +8,7 @@ import {
 } from "./src/background/hotlink-download.js";
 import { prepareCorsFetch, releaseCorsFetch } from "./src/background/cors-fetch.js";
 import { clearStaleHeaderRules } from "./src/background/dnr-headers.js";
+import { isJobStillOwned } from "./src/background/job-liveness.js";
 import {
   hasForbiddenFolder,
   replaceFileExtension as replaceExtension,
@@ -370,6 +371,11 @@ function finalizeInterruptedJobs(jobIds) {
         await deleteJob(jobId);
         continue;
       }
+      // A worker restart or a reconnecting port does not mean the page
+      // stopped recording. Only recover jobs whose page is really gone.
+      if (await isJobStillOwned(portJobSets, meta)) continue;
+      const current = await getJobMeta(jobId);
+      if (current?.status !== "recording") continue;
       await downloadJob(jobId);
     }
   })().catch((error) => {

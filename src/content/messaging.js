@@ -6,8 +6,10 @@ import {
   activeDirectDownloadIds,
   pendingVideoActionIds,
   activeIndependentMuxes,
+  blobJobIntent,
 } from "./state.js";
 import { BLOB_CONTROL_EVENT, BLOB_STATUS_EVENT } from "./constants.js";
+import { BLOB_JOB_ACTIVE_ACTION } from "../shared/events.js";
 import { releaseMuxUrl } from "./blob-mux.js";
 import { processAllMedia } from "./media-tracking.js";
 import { downloadMedia } from "./media-download.js";
@@ -57,6 +59,14 @@ chrome.runtime.onMessage.addListener((message) => {
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.action === BLOB_JOB_ACTIVE_ACTION && message.jobId) {
+    // Only the frame that owns the job answers; other frames stay silent so
+    // the worker sees "no receiver" when the job's page is gone.
+    if (activeBlobJobIds.has(message.jobId) || blobJobIntent.has(message.jobId)) {
+      sendResponse({ ok: true, active: true });
+    }
+    return;
+  }
   if (message?.action === "getPopupMedia") {
     sendResponse({ ok: true, media: getPopupMediaList() });
     return;

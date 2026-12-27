@@ -32,3 +32,5 @@ export const INSTAGRAM_POST_IMAGE_RESULT_EVENT = "imd:instagram-post-image-resul
 export const FFMPEG_HOST_CHANNEL = "imd:ffmpeg-host";
 export const BLOB_STORE_PORT_NAME = "imd-blob-store";
 export const FETCH_MEDIA_PORT_NAME = "imd-fetch-media";
+// Worker -> tab runtime message: "is this persisted blob job still live here?"
+export const BLOB_JOB_ACTIVE_ACTION = "isBlobJobActive";

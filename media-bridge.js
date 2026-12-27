@@ -1651,6 +1651,13 @@ async function recordMediaSource(video, videoId, filename, signal, startTime, is
         stop();
         return;
       }
+      // A trim ends only on Save or at the media end. A user pause (or a
+      // paused stream on sites like YouTube) is not a stall and must not
+      // finalize the trim behind the user's back.
+      if (isTrim && captureVideo.paused) {
+        lastTimeupdateAt = Date.now();
+        return;
+      }
       if (Date.now() - lastTimeupdateAt > 15000) {
         stop();
       }
