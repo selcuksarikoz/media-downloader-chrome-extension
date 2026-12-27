@@ -41,4 +41,6 @@ export async function handleBlobStoreAction(message, tabId, store) {
   } else if (message.action === "cancel") {
     await cancelJob(jobId);
   }
+  // "claim" changes no storage: receiving it registers the job on the sending
+  // port, so that port's disconnect recovers the job if its tab goes away.
 }

@@ -11,6 +11,7 @@ import {
 import { BLOB_CONTROL_EVENT, BLOB_STATUS_EVENT } from "./constants.js";
 import { BLOB_JOB_ACTIVE_ACTION } from "../shared/events.js";
 import { releaseMuxUrl } from "./blob-mux.js";
+import { sendBlobStoreMessage } from "./blob-store.js";
 import { processAllMedia } from "./media-tracking.js";
 import { downloadMedia } from "./media-download.js";
 import { refreshMediaActionState } from "./action-ui.js";
@@ -63,6 +64,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     // Only the frame that owns the job answers; other frames stay silent so
     // the worker sees "no receiver" when the job's page is gone.
     if (activeBlobJobIds.has(message.jobId) || blobJobIntent.has(message.jobId)) {
+      // Re-claim the job on a live port so closing this tab later still runs
+      // the worker's interrupted-job recovery instead of stranding its chunks.
+      sendBlobStoreMessage({ action: "claim", jobId: message.jobId });
       sendResponse({ ok: true, active: true });
     }
     return;

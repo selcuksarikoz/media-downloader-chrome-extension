@@ -2,6 +2,14 @@ import { initAutoPipBridge } from "./src/bridge/auto-pip.js";
 import { initPopupBlockerBridge } from "./src/bridge/popup-blocker.js";
 import { initInstagramImageCandidateBridge } from "./src/bridge/instagram-image-candidates.js";
 import { initInstagramPostImageBridge } from "./src/bridge/instagram-post-image.js";
+import {
+  captureAppendedData,
+  disposeIfIdle,
+  findLatestCapturedRecord,
+  getMediaSourceRecord,
+  onMediaSourceRecordDisposed,
+  trackSourceBuffer,
+} from "./src/bridge/media-source-records.js";
 
 initAutoPipBridge();
 initPopupBlockerBridge();
@@ -86,9 +94,6 @@ function trimBlobKinds() {
 const activeRecordings = new Map();
 const activeJobs = new Set();
 const activeJobControllers = new Map();
-const mediaSourceRecords = new WeakMap();
-const recentMediaSourceRecords = [];
-const sourceBufferRecords = new WeakMap();
 const responseSources = new WeakMap();
 const payloadSources = new WeakMap();
 const protectedVideos = new WeakSet();
@@ -376,51 +381,27 @@ Element.prototype.removeAttribute = function (name) {
   }
 };
 
-function getMediaSourceRecord(mediaSource) {
-  let record = mediaSourceRecords.get(mediaSource);
-  if (!record) {
-    record = {
-      buffers: [],
-      lockCount: 0,
-      pendingRevokes: new Set(),
-      lastAppendAt: 0,
-    };
-    mediaSourceRecords.set(mediaSource, record);
-    recentMediaSourceRecords.push(record);
-    if (recentMediaSourceRecords.length > 20) {
-      recentMediaSourceRecords.shift();
-    }
+// A closed MediaSource's URLs can never be downloaded again; drop them so the
+// URL map does not pin released records.
+onMediaSourceRecordDisposed((record) => {
+  for (const [url, entry] of blobKinds) {
+    if (entry.record === record) blobKinds.delete(url);
   }
-  return record;
-}
+});
 
 if (window.MediaSource && window.SourceBuffer) {
   const nativeAddSourceBuffer = MediaSource.prototype.addSourceBuffer;
   MediaSource.prototype.addSourceBuffer = function (mimeType) {
     const sourceBuffer = nativeAddSourceBuffer.call(this, mimeType);
-    const record = getMediaSourceRecord(this);
-    const bufferRecord = { mimeType, chunks: [], sources: [] };
-    record.buffers.push(bufferRecord);
-    sourceBufferRecords.set(sourceBuffer, { bufferRecord, mediaRecord: record });
+    trackSourceBuffer(this, sourceBuffer, mimeType);
     return sourceBuffer;
   };
 
   const nativeAppendBuffer = SourceBuffer.prototype.appendBuffer;
   SourceBuffer.prototype.appendBuffer = function (data) {
-    const sourceRecord = sourceBufferRecords.get(this);
-    if (sourceRecord && data) {
-      sourceRecord.mediaRecord.lastAppendAt = Date.now();
+    if (data) {
       const source = payloadSources.get(ArrayBuffer.isView(data) ? data.buffer : data);
-      if (
-        source?.url &&
-        !sourceRecord.bufferRecord.sources.some((existing) => existing.url === source.url)
-      ) {
-        sourceRecord.bufferRecord.sources.push(source);
-      }
-      const bytes = ArrayBuffer.isView(data)
-        ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
-        : new Uint8Array(data);
-      sourceRecord.bufferRecord.chunks.push(bytes.slice().buffer);
+      captureAppendedData(this, data, source);
     }
     return nativeAppendBuffer.call(this, data);
   };
@@ -465,9 +446,7 @@ window.addEventListener(DOWNLOAD_EVENT, (event) => {
 
   let source = blobKinds.get(url);
   if (!source && url.startsWith("blob:")) {
-    const record = [...recentMediaSourceRecords]
-      .reverse()
-      .find((candidate) => candidate.buffers.some((buffer) => buffer.chunks.length));
+    const record = findLatestCapturedRecord();
     if (record) {
       source = { kind: "media-source", record };
       blobKinds.set(url, source);
@@ -521,9 +500,7 @@ window.addEventListener(TRIM_EVENT, (event) => {
 
   let source = blobKinds.get(url);
   if (!source && url.startsWith("blob:")) {
-    const record = [...recentMediaSourceRecords]
-      .reverse()
-      .find((candidate) => candidate.buffers.some((buffer) => buffer.chunks.length));
+    const record = findLatestCapturedRecord();
     if (record) {
       source = { kind: "media-source", record };
       blobKinds.set(url, source);
@@ -866,13 +843,21 @@ function startJob(job) {
   } else if (source?.kind === "blob") {
     operation = downloadKnownBlob(url, filename, videoId, controller.signal);
   } else if (source?.kind === "media-source") {
-    operation = downloadCapturedMediaSource(
-      video,
-      videoId,
-      filename,
-      source.record.buffers,
-      controller.signal,
-    );
+    operation = source.record.overflowed
+      ? downloadOverflowedMediaSource(
+          video,
+          videoId,
+          filename,
+          source.record.buffers,
+          controller.signal,
+        )
+      : downloadCapturedMediaSource(
+          video,
+          videoId,
+          filename,
+          source.record.buffers,
+          controller.signal,
+        );
   } else {
     operation = Promise.reject(
       new Error(
@@ -902,6 +887,16 @@ function releaseMediaSourceLock(source) {
     blobKinds.delete(pendingUrl);
   }
   source.record.pendingRevokes.clear();
+  disposeIfIdle(source.record);
+}
+
+/**
+ * Captured segments were dropped to bound page memory. Prefer the original
+ * track URLs; otherwise record one deterministic pass from 0.
+ */
+async function downloadOverflowedMediaSource(video, videoId, filename, bufferRecords, signal) {
+  if (await downloadIndependentTracks(bufferRecords, videoId, filename, undefined, signal)) return;
+  await recordMediaSource(video, videoId, filename, signal);
 }
 
 function sendBlobForDownload(blob, filename, videoId) {
@@ -1653,8 +1648,10 @@ async function recordMediaSource(video, videoId, filename, signal, startTime, is
       }
       // A trim ends only on Save or at the media end. A user pause (or a
       // paused stream on sites like YouTube) is not a stall and must not
-      // finalize the trim behind the user's back.
-      if (isTrim && captureVideo.paused) {
+      // finalize the trim behind the user's back. A source that was torn
+      // down (no data, or an error) still finalizes so the recorder, its
+      // chunks, and these timers are not held forever.
+      if (isTrim && captureVideo.paused && captureVideo.readyState >= 2 && !captureVideo.error) {
         lastTimeupdateAt = Date.now();
         return;
       }
