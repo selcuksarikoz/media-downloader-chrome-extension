@@ -123,6 +123,24 @@ export async function runCaptionedPipChecks({
         .querySelector(".pip-caption-settings")
         .matches(":popover-open"),
     );
+    check(
+      "custom PiP: subtitle options fit inside the window and are shown together",
+      await page.evaluate(() => {
+        const pipWindow = documentPictureInPicture.window;
+        const panel = pipWindow.document.querySelector(".pip-caption-settings");
+        const rect = panel.getBoundingClientRect();
+        return (
+          panel.querySelectorAll('input[type="radio"]').length === 6 &&
+          panel.querySelectorAll("input:checked").length === 2 &&
+          rect.x >= 0 &&
+          rect.y >= 0 &&
+          rect.right <= pipWindow.innerWidth &&
+          rect.bottom <= pipWindow.innerHeight &&
+          panel.scrollWidth <= panel.clientWidth &&
+          panel.scrollHeight <= panel.clientHeight
+        );
+      }),
+    );
     const defaultFontSize = await page.evaluate(() => {
       const pipWindow = documentPictureInPicture.window;
       const captions = pipWindow.document.querySelector("#imd-pip-captions");
@@ -130,11 +148,8 @@ export async function runCaptionedPipChecks({
     });
     await page.evaluate(() => {
       const pip = documentPictureInPicture.window.document;
-      const [size, background] = pip.querySelectorAll(".pip-caption-settings select");
-      size.value = "large";
-      size.dispatchEvent(new Event("change"));
-      background.value = "solid";
-      background.dispatchEvent(new Event("change"));
+      pip.querySelector('input[name="pipSubtitleSize"][value="large"]').click();
+      pip.querySelector('input[name="pipSubtitleBackground"][value="solid"]').click();
     });
     await page.waitForFunction(
       (originalSize) => {

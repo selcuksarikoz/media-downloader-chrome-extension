@@ -12,7 +12,7 @@ const SUBTITLE_FIELDS = [
     key: "pipSubtitleBackground",
     attribute: "captionBackground",
     label: "Background",
-    options: { shadow: "Text shadow", translucent: "Translucent", solid: "Solid black" },
+    options: { shadow: "Shadow", translucent: "Translucent", solid: "Black" },
   },
 ];
 
@@ -34,20 +34,31 @@ export function createSubtitleSettings(pipDocument, button, signal) {
   const status = pipDocument.createElement("p");
   status.setAttribute("role", "status");
   const fields = SUBTITLE_FIELDS.map(({ key, attribute, label, options }) => {
-    const row = pipDocument.createElement("label");
-    const name = pipDocument.createElement("span");
-    name.textContent = label;
-    const select = pipDocument.createElement("select");
-    for (const [value, text] of Object.entries(options)) {
-      const option = pipDocument.createElement("option");
-      option.value = value;
-      option.textContent = text;
-      select.append(option);
-    }
-    select.addEventListener(
+    const field = pipDocument.createElement("fieldset");
+    const legend = pipDocument.createElement("legend");
+    const group = pipDocument.createElement("div");
+    legend.textContent = label;
+    group.className = "pip-caption-choices";
+    const radios = Object.fromEntries(
+      Object.entries(options).map(([value, text]) => {
+        const choice = pipDocument.createElement("label");
+        const radio = pipDocument.createElement("input");
+        const name = pipDocument.createElement("span");
+        radio.type = "radio";
+        radio.name = key;
+        radio.value = value;
+        name.textContent = text;
+        choice.append(radio, name);
+        group.append(choice);
+        return [value, radio];
+      }),
+    );
+    field.append(legend, group);
+    field.addEventListener(
       "change",
-      () => {
-        const value = select.value;
+      (event) => {
+        const { value } = event.target;
+        if (radios[value] !== event.target) return;
         pipDocument.body.dataset[attribute] = value;
         status.textContent = "";
         const showError = () => {
@@ -63,16 +74,15 @@ export function createSubtitleSettings(pipDocument, button, signal) {
       },
       { signal },
     );
-    row.append(name, select);
-    menu.append(row);
-    return { key, attribute, options, select };
+    menu.append(field);
+    return { key, attribute, radios };
   });
   menu.append(status);
 
   const update = () => {
-    for (const { key, attribute, options, select } of fields) {
-      const value = Object.hasOwn(options, settings[key]) ? settings[key] : DEFAULT_SETTINGS[key];
-      select.value = value;
+    for (const { key, attribute, radios } of fields) {
+      const value = Object.hasOwn(radios, settings[key]) ? settings[key] : DEFAULT_SETTINGS[key];
+      radios[value].checked = true;
       pipDocument.body.dataset[attribute] = value;
     }
   };

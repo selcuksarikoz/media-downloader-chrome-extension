@@ -133,9 +133,10 @@ export const PIP_PLAYER_STYLES = `
   .pip-caption-settings {
     inset: 12px 12px auto auto;
     margin: 0;
-    padding: 9px 12px;
-    max-width: calc(100vw - 50px);
-    max-height: max(28px, calc(100vh - 106px));
+    box-sizing: border-box;
+    padding: 10px;
+    width: min(260px, calc(100vw - 24px));
+    max-height: min(calc(100vh - 24px), max(56px, calc(100vh - 96px)));
     overflow: auto;
     border: 1px solid rgb(247 248 255 / 20%);
     border-radius: 10px;
@@ -143,27 +144,75 @@ export const PIP_PLAYER_STYLES = `
     color: var(--ink);
     box-shadow: 0 5px 24px rgb(0 0 0 / 40%);
   }
-  .pip-caption-settings label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding-block: 4px;
+  .pip-caption-settings fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
   }
-  .pip-caption-settings select {
-    max-width: 100%;
-    padding: 3px 4px;
-    border: 1px solid #626c86;
-    border-radius: 5px;
+  .pip-caption-settings fieldset + fieldset { margin-top: 9px; }
+  .pip-caption-settings legend {
+    padding: 0 0 5px;
+    color: var(--quiet);
+    font-weight: 600;
+  }
+  .pip-caption-choices {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+    padding: 3px;
+    border-radius: 7px;
     background: #252c40;
-    color: var(--ink);
-    font: inherit;
   }
+  .pip-caption-choices label { position: relative; display: grid; }
+  .pip-caption-choices input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .pip-caption-choices span {
+    display: grid;
+    place-items: center;
+    min-height: 27px;
+    padding: 2px 3px;
+    border-radius: 5px;
+    color: var(--quiet);
+    font-size: 11px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .pip-caption-choices label:hover span { background: rgb(247 248 255 / 10%); }
+  .pip-caption-choices input:checked + span {
+    background: var(--accent);
+    color: #141b32;
+    font-weight: 600;
+  }
+  .pip-caption-choices input:focus-visible + span {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+  }
+  .pip-caption-choices input:checked:focus-visible + span { outline-color: #243252; }
   .pip-caption-settings p { margin: 5px 0 0; color: var(--quiet); font-size: 12px; }
   .pip-caption-settings p:empty { display: none; }
-  :is(.pip-button, .pip-timeline, .pip-caption-settings select):focus-visible {
+  :is(.pip-button, .pip-timeline):focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+  @media (max-height: 250px) {
+    .pip-caption-settings {
+      padding: 7px;
+      max-height: min(calc(100vh - 24px), 126px);
+    }
+    .pip-caption-settings legend { padding-bottom: 3px; font-size: 12px; }
+    .pip-caption-settings fieldset + fieldset { margin-top: 6px; }
+    .pip-caption-choices span { min-height: 23px; padding: 1px 2px; }
+  }
+  @media (max-width: 260px) {
+    .pip-caption-choices span { font-size: 10px; }
   }
   @media (prefers-reduced-motion: reduce) { .pip-controls { transition: none; } }
 `;
