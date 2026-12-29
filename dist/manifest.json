@@ -1,6 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Media Downloader",
+  "name": "MediaDock – Video & Image Downloader",
+  "short_name": "MediaDock",
   "version": "1.15.1",
   "description": "Pop any video into Picture-in-Picture, and download, trim, crop, copy, or capture frames from images and videos in one click.",
   "permissions": [
@@ -28,7 +29,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Media Downloader",
+    "default_title": "MediaDock",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
