@@ -4,6 +4,10 @@ This repository is a Chrome Manifest V3 extension. Treat every media action as
 part of one product contract: a change to one action must not alter the meaning,
 availability, playback state, or lifecycle of another action.
 
+Use one agent by default. Delegate only when the user requests it or when a
+substantial independent task clearly justifies the extra context and
+coordination. Keep routine work in the main session.
+
 ## Architecture boundaries
 
 - `manifest.json` is Manifest V3. Keep the background entry as a service worker;
