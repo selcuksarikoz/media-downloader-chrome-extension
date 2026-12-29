@@ -21,8 +21,8 @@ import {
   showActionGroup,
   setButtonLabel,
   refreshMediaActionState,
+  positionActionGroup,
 } from "./action-ui.js";
-import { computeActionGroupPosition } from "./action-position.js";
 import { getMediaHoverTargets } from "./action-visibility.js";
 import {
   isInstagramVideoPlayerMedia,
@@ -36,7 +36,8 @@ import {
 import { downloadMedia, previewMedia } from "./media-download.js";
 import { togglePictureInPicture } from "./video-pip.js";
 import { triggerTrim } from "./video-trim.js";
-import { captureVideoFrame } from "./capture-core.js";
+import { showCurrentVideoFrame } from "./frame-capture-action.js";
+import { discardFrameStrip, openFrameStrip } from "./frame-strip.js";
 import { copyImageToClipboard, copyVideoFrameToClipboard } from "./clipboard.js";
 import { openLightbox } from "./lightbox.js";
 import { showToast } from "./toast.js";
@@ -76,19 +77,7 @@ export const mediaResizeObserver = new ResizeObserver((entries) => {
     }
     const group = mediaControls.get(target);
     if (visibleMedia.has(target) && group?.classList.contains("imd-show")) {
-      const rect = target.getBoundingClientRect();
-      const width = group.offsetWidth || 86;
-      const height = group.offsetHeight || 46;
-      const gap = 10;
-      const { top, left } = computeActionGroupPosition(
-        rect,
-        width,
-        height,
-        gap,
-        settings.buttonPosition,
-      );
-      group.style.top = `${top}px`;
-      group.style.left = `${left}px`;
+      positionActionGroup(group, target);
     }
     if (target._imdSizeLabel) updateSizeBadge(target, { refresh: true });
   });
@@ -231,17 +220,15 @@ export function attachMediaActionHandlers(media, btns) {
   btns.captureBtn?.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
-    captureVideoFrame(media)
-      .then(({ blobUrl, dataUrl }) => {
-        if (dataUrl) {
-          openLightbox(media, dataUrl, blobUrl, { revokeDownloadUrl: true });
-          showToast("Frame captured.");
-        }
-      })
-      .catch((error) => {
-        console.warn("[Media Downloader] Video frame capture failed:", error);
-        showToast(`Frame capture failed: ${error?.message || "unknown error"}`);
-      });
+    showCurrentVideoFrame(media).catch((error) => {
+      console.warn("[Media Downloader] Video frame capture failed:", error);
+      showToast(`Frame capture failed: ${error?.message || "unknown error"}`);
+    });
+  });
+  btns.stripBtn?.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openFrameStrip(media).catch((error) => showToast(`Frame capture failed: ${error.message}`));
   });
   btns.lightboxBtn?.addEventListener("click", (e) => {
     e.preventDefault();
@@ -283,6 +270,7 @@ export function attachMediaActionHandlers(media, btns) {
 }
 
 export function cleanupMedia(media) {
+  if (!media.isConnected && media.tagName === "VIDEO") discardFrameStrip(media);
   detachMediaSizeBadge(media);
   const group = mediaControls.get(media);
   if (group) group.remove();

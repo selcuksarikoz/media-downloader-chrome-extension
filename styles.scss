@@ -1,5 +1,6 @@
 // Options page styles, scoped under `.options-page` so they never reach web pages.
 @use "src/styles/options-page";
+@use "src/styles/frame-strip";
 
 // ---------------------------------------------------------------------------
 // Design tokens (shared by the extension overlay UI)

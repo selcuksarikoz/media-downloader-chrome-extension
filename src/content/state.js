@@ -54,6 +54,9 @@ export let toastEl = null;
 export let toastTimer = null;
 
 export let lightboxOpen = false;
+export const pendingFrameCaptures = new WeakSet();
+export const frameStripSessions = new WeakMap();
+export let frameStripPanel = null;
 export const visibleMedia = new WeakSet();
 
 export let repositionFrame = null;
@@ -113,6 +116,9 @@ export function setToastTimer(timer) {
 }
 export function setLightboxOpen(value) {
   lightboxOpen = value;
+}
+export function setFrameStripPanel(panel) {
+  frameStripPanel = panel;
 }
 export function setRepositionFrame(frame) {
   repositionFrame = frame;

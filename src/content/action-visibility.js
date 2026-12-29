@@ -8,6 +8,7 @@ import {
   visibilityStyleCache,
   cachedModalsFrame,
   cachedModals,
+  frameStripPanel,
   setRepositionFrame,
   setPointerFrame,
   setLastPointerPosition,
@@ -72,6 +73,11 @@ export function schedulePointerReconciliation() {
 }
 
 export function reconcileControlsAtPoint(x, y) {
+  const strip = frameStripPanel?.view.element.getBoundingClientRect();
+  if (strip && x >= strip.left && x < strip.right && y >= strip.top && y < strip.bottom) {
+    mediaControls.forEach(hideActionGroup);
+    return;
+  }
   const topMedia = findTopMediaAtPoint(x, y);
   mediaControls.forEach((group, media) => {
     if (!media.isConnected) return;

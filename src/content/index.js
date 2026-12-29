@@ -23,6 +23,8 @@ import { initInstagramImageCandidates } from "./instagram-image-candidates.js";
 import { initInstagramPostImageUpgrade } from "./instagram-post-image.js";
 import { applyAutoPictureInPictureSetting, initAutoPictureInPicture } from "./auto-pip.js";
 import { applyPopupBlockerSetting } from "./popup-blocker.js";
+import { closeFrameStrip } from "./frame-strip.js";
+import { initFrameShortcutMessages } from "./frame-shortcut.js";
 import "./blob-store.js";
 import "./blob-mux.js";
 import "./blob-status.js";
@@ -35,6 +37,7 @@ initInstagramImageCandidates();
 initInstagramPostImageUpgrade();
 
 function init() {
+  initFrameShortcutMessages();
   chrome.storage.sync.get(DEFAULT_SETTINGS, (items) => {
     setSettings(items);
     if (settings.downloadFolder) {
@@ -104,6 +107,7 @@ function applyDomainAccess() {
 
   mediaMutationObserver?.disconnect();
   closeContextMenu();
+  closeFrameStrip();
   setMediaMutationObserver(null);
   applyAutoPictureInPictureSetting();
   document.querySelectorAll("img, video").forEach(cleanupMedia);

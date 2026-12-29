@@ -16,6 +16,7 @@ import { findChrome, createFixtures, buildHtml, startServer } from "./browser-fi
 import { runVideoChecks } from "./browser-video.mjs";
 import { runImageChecks } from "./browser-images.mjs";
 import { runCaptionedPipChecks } from "./browser-pip.mjs";
+import { runFrameStripChecks } from "./browser-frame-strip.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");
@@ -289,6 +290,22 @@ async function main() {
       );
     };
 
+    const checkFrameStrip = () =>
+      runFrameStripChecks({
+        page,
+        worker,
+        check,
+        setSettings,
+        hoverMedia,
+        elementCenter,
+        waitNewDownload,
+      });
+    if (process.argv.includes("--frame-strip-only")) {
+      await checkFrameStrip();
+      if (results.some((result) => !result.ok)) process.exitCode = 1;
+      return;
+    }
+
     await runImageChecks({
       page,
       browser,
@@ -495,11 +512,13 @@ async function main() {
     });
 
     await runCaptionedPipChecks({ browser, fixtureDir, check, setSettings, optionsUrl });
+    if (hasVideo) await checkFrameStrip();
 
     // 7. No uncaught page errors during the entire run.
     check("page errors: none", pageErrors.length === 0, pageErrors.join(" | "));
   } catch (error) {
-    if (process.argv.includes("--pip-only")) throw error;
+    if (process.argv.includes("--pip-only") || process.argv.includes("--frame-strip-only"))
+      throw error;
     const pages = await browser.pages();
     const failedPage = pages.find((candidate) => candidate.url() === origin + "/");
     await mkdir(join(ROOT, "out"), { recursive: true });

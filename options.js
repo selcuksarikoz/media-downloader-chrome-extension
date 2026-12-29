@@ -1,5 +1,6 @@
 import { DEFAULT_BLACKLISTED_DOMAINS, DEFAULT_SETTINGS } from "./shared.js";
 import { normalizeAutoPipStyle } from "./src/shared/settings.js";
+import { FRAME_CAPTURE_COMMAND, FRAME_STRIP_COMMAND } from "./src/shared/frame-shortcut.js";
 
 const CAPTURE_TYPES = ["jpg", "png", "webp"];
 const STATUS_CLEAR_MS = 2500;
@@ -16,6 +17,30 @@ const SWITCHES = {
 
 const get = (id) => document.getElementById(id);
 get("extensionVersion").textContent = chrome.runtime.getManifest().version;
+const shortcutButtons = [
+  { command: FRAME_CAPTURE_COMMAND, button: get("frameCaptureShortcut"), label: "frame capture" },
+  { command: FRAME_STRIP_COMMAND, button: get("frameStripShortcut"), label: "frame strip" },
+];
+chrome.commands
+  .getAll()
+  .then((commands) => {
+    for (const { command, button, label } of shortcutButtons) {
+      const shortcut = commands.find(({ name }) => name === command)?.shortcut;
+      if (shortcut) {
+        button.textContent = shortcut;
+        button.setAttribute("aria-label", `Change ${label} shortcut (${shortcut})`);
+      } else {
+        button.setAttribute("aria-label", `Set ${label} shortcut`);
+      }
+    }
+  })
+  .catch(() => {});
+function openShortcutSettings() {
+  chrome.tabs.create({ url: "chrome://extensions/shortcuts" }).catch((error) => {
+    setStatus(`Could not open shortcuts: ${error.message}`, { tone: "error" });
+  });
+}
+for (const { button } of shortcutButtons) button.addEventListener("click", openShortcutSettings);
 let blacklistedDomains = [...DEFAULT_SETTINGS.blacklistedDomains];
 let statusTimer = null;
 

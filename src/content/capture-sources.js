@@ -96,7 +96,9 @@ export function captureVideoFrameFromTab(video, captureType = settings.captureTy
       reject(new Error("Tab screenshot is unavailable."));
       return;
     }
-    const actionGroups = Array.from(document.querySelectorAll(".imd-action-group"));
+    const actionGroups = Array.from(
+      document.querySelectorAll(".imd-action-group, .imd-frame-strip"),
+    );
     const previousDisplays = actionGroups.map((group) => group.style.display);
     actionGroups.forEach((group) => {
       group.style.display = "none";

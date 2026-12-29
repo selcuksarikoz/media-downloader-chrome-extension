@@ -2,6 +2,7 @@ import {
   DOWNLOAD_ICON,
   PREVIEW_ICON,
   CAPTURE_ICON,
+  FRAME_STRIP_ICON,
   PIP_ICON,
   LIGHTBOX_ICON,
   TRIM_ICON,
@@ -14,6 +15,7 @@ import {
   visibleMedia,
   contextMenuEl,
   contextMenuMedia,
+  frameStripPanel,
   documentPipSession,
   blobJobIntent,
   activeBlobJobIds,
@@ -96,6 +98,9 @@ export function buildMediaActionButtons(media) {
   const captureBtn = isImage
     ? null
     : createActionButton("imd-capture-btn", "Capture Frame", CAPTURE_ICON);
+  const stripBtn = isImage
+    ? null
+    : createActionButton("imd-frame-strip-btn", "Frame Strip", FRAME_STRIP_ICON);
   const lightboxBtn =
     isImage && !media.closest(".imd-lightbox-overlay")
       ? createActionButton("imd-lightbox-btn", "View full-size image", LIGHTBOX_ICON)
@@ -117,12 +122,14 @@ export function buildMediaActionButtons(media) {
   if (trimBtn) buttons.push(trimBtn);
   if (lightboxBtn) buttons.push(lightboxBtn);
   if (captureBtn) buttons.push(captureBtn);
+  if (stripBtn) buttons.push(stripBtn);
   if (copyBtn) buttons.push(copyBtn);
   if (pipBtn) buttons.push(pipBtn);
   const controls = {
     downloadBtn,
     previewBtn,
     captureBtn,
+    stripBtn,
     lightboxBtn,
     pipBtn,
     trimBtn,
@@ -233,8 +240,14 @@ export function positionActionGroup(group, media) {
     gap,
     settings.buttonPosition,
   );
-
-  group.style.top = `${top}px`;
+  const strip = frameStripPanel?.view.element.getBoundingClientRect();
+  const overlapsStrip =
+    strip?.width &&
+    left < strip.right &&
+    left + width > strip.left &&
+    top < strip.bottom &&
+    top + height > strip.top;
+  group.style.top = `${overlapsStrip ? Math.max(0, strip.top - height - gap) : top}px`;
   group.style.left = `${left}px`;
 }
 

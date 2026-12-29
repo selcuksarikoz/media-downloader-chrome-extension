@@ -9,6 +9,7 @@ import {
 import { prepareCorsFetch, releaseCorsFetch } from "./src/background/cors-fetch.js";
 import { clearStaleHeaderRules } from "./src/background/dnr-headers.js";
 import { isJobStillOwned } from "./src/background/job-liveness.js";
+import { initFrameCaptureShortcut } from "./src/background/frame-shortcut.js";
 import {
   hasForbiddenFolder,
   replaceFileExtension as replaceExtension,
@@ -36,6 +37,7 @@ const OFFSCREEN_DOCUMENT_PATH = "ffmpeg/ffmpeg-offscreen.html";
 let creatingOffscreenDocument = null;
 
 clearStaleHeaderRules();
+initFrameCaptureShortcut();
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.target === "background" && message.action === "independentMuxProgress") {
