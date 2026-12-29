@@ -13,6 +13,7 @@ import { getNetflixCaptionRoot, hasShowingTextTrack, mirrorPipCaptions } from ".
 import { normalizeAutoPipStyle } from "../shared/settings.js";
 import { refreshMediaActionState } from "./action-ui.js";
 import { createPipPlayer } from "./pip-player.js";
+import { isNetflixPage } from "./page-context.js";
 
 function autoUsesCustomPlayer() {
   return (
@@ -98,7 +99,10 @@ function mountVideo(pipWindow, video, rect, captionRoot, automatic) {
 
   const controller = new AbortController();
   const { signal } = controller;
-  const { elements, updateSubtitles } = createPipPlayer(pipWindow, video, signal);
+  // Netflix owns seeking through its page player. Writing currentTime here can interrupt it.
+  const { elements, updateSubtitles } = createPipPlayer(pipWindow, video, signal, {
+    allowSeeking: !isNetflixPage(video.ownerDocument),
+  });
   mirrorPipCaptions(video, captionRoot, captionText, signal);
   const removalObserver = new MutationObserver(() => {
     if (!placeholder.isConnected || video.ownerDocument !== pipDocument || !video.isConnected) {

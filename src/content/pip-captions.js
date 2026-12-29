@@ -1,11 +1,10 @@
+import { isNetflixPage } from "./page-context.js";
+
 const NETFLIX_CAPTION_SELECTOR = ".player-timedtext-text-container";
 
 export function getNetflixCaptionRoot(video) {
-  const { hostname, pathname } = video.ownerDocument.location;
-  if (
-    (hostname !== "netflix.com" && !hostname.endsWith(".netflix.com")) ||
-    !pathname.startsWith("/watch/")
-  ) {
+  const doc = video.ownerDocument;
+  if (!isNetflixPage(doc) || !doc.location.pathname.startsWith("/watch/")) {
     return null;
   }
   return video.closest(".watch-video") ?? video.closest(".VideoContainer") ?? video.parentElement;

@@ -22,7 +22,7 @@ export async function runCaptionedPipChecks({
   const page = await browser.newPage();
   const stream = await readFile(join(fixtureDir, "stream.mp4"));
   const origin = "https://www.netflix.com";
-  const standardPlayerUrl = `${origin}/html-track`;
+  const standardPlayerUrl = "https://example.com/html-track";
   const html = `<!doctype html>
     <style>video { width: 640px; height: 360px }</style>
     <div class="watch-video">
@@ -49,7 +49,10 @@ export async function runCaptionedPipChecks({
       if (request.url() === `${origin}/watch/fixture` || request.url() === standardPlayerUrl) {
         return request.respond({ contentType: "text/html", body: html });
       }
-      if (request.url() === `${origin}/stream.mp4`) {
+      if (
+        request.url() === `${origin}/stream.mp4` ||
+        request.url() === "https://example.com/stream.mp4"
+      ) {
         return request.respond({ contentType: "video/mp4", body: stream });
       }
       return request.abort();
@@ -92,13 +95,17 @@ export async function runCaptionedPipChecks({
           window.fixtureVideo.currentTime === 2,
       ),
     );
-    await page.evaluate(() => {
-      const pip = documentPictureInPicture.window.document;
-      const timeline = pip.querySelector(".pip-timeline");
-      timeline.value = "1.5";
-      timeline.dispatchEvent(new Event("input"));
-    });
-    await page.waitForFunction(() => Math.abs(window.fixtureVideo.currentTime - 1.5) < 0.05);
+    check(
+      "Netflix PiP: progress is visible and slider input cannot seek",
+      await page.evaluate(() => {
+        const pip = documentPictureInPicture.window.document;
+        const timeline = pip.querySelector(".pip-timeline");
+        const showsPosition = timeline.valueAsNumber === 2;
+        timeline.value = "1.5";
+        timeline.dispatchEvent(new Event("input"));
+        return showsPosition && timeline.disabled && window.fixtureVideo.currentTime === 2;
+      }),
+    );
     await page.evaluate(() => {
       const pip = documentPictureInPicture.window.document;
       pip.querySelector(".pip-mute").click();
@@ -108,7 +115,7 @@ export async function runCaptionedPipChecks({
       () =>
         !window.fixtureVideo.paused &&
         !window.fixtureVideo.muted &&
-        window.fixtureVideo.currentTime >= 1.5 &&
+        window.fixtureVideo.currentTime >= 2 &&
         documentPictureInPicture.window.document.querySelector(".pip-play").title === "Pause",
     );
     await page.evaluate(() => {
@@ -286,6 +293,7 @@ export async function runCaptionedPipChecks({
       () =>
         window.fixtureVideo?.readyState >= 2 && window.fixtureVideo.dataset.imdProcessed === "true",
     );
+    await page.mouse.move(0, 0);
     await page.hover("video");
     const hoverPip = page.locator(".imd-action-group.imd-show .imd-pip-btn");
     await hoverPip.click();
@@ -305,6 +313,7 @@ export async function runCaptionedPipChecks({
       track.mode = "showing";
       window.fixtureVideo.currentTime = 2;
     });
+    await page.mouse.move(0, 0);
     await page.hover("video");
     await hoverPip.click();
     await page.waitForFunction(() => {
@@ -315,6 +324,16 @@ export async function runCaptionedPipChecks({
       );
     });
     check("captioned PiP: an active HTML subtitle track follows the video", true);
+    await page.waitForFunction(
+      () => !documentPictureInPicture.window.document.querySelector(".pip-timeline").disabled,
+    );
+    await page.evaluate(() => {
+      const timeline = documentPictureInPicture.window.document.querySelector(".pip-timeline");
+      timeline.value = "1.5";
+      timeline.dispatchEvent(new Event("input"));
+    });
+    await page.waitForFunction(() => Math.abs(window.fixtureVideo.currentTime - 1.5) < 0.05);
+    check("standard site custom PiP: slider input still seeks", true);
     await page.evaluate(() => {
       window.fixtureVideo.textTracks[0].mode = "disabled";
     });

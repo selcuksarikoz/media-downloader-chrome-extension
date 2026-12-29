@@ -19,3 +19,8 @@ export function isSameOriginUrl(url) {
     return false;
   }
 }
+
+export function isNetflixPage(doc) {
+  const { hostname } = doc.location;
+  return hostname === "netflix.com" || hostname.endsWith(".netflix.com");
+}

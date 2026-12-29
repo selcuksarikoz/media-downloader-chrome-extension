@@ -33,7 +33,7 @@ function formatTime(seconds) {
   return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}:${tail}`;
 }
 
-export function createPipPlayer(pipWindow, video, signal) {
+export function createPipPlayer(pipWindow, video, signal, { allowSeeking }) {
   const doc = pipWindow.document;
   const sheet = new pipWindow.CSSStyleSheet();
   sheet.replaceSync(PIP_PLAYER_STYLES);
@@ -45,7 +45,8 @@ export function createPipPlayer(pipWindow, video, signal) {
   timeline.className = "pip-timeline";
   timeline.type = "range";
   timeline.step = "any";
-  timeline.setAttribute("aria-label", "Seek");
+  timeline.setAttribute("aria-label", allowSeeking ? "Seek" : "Playback progress");
+  if (!allowSeeking) timeline.title = "Use the Netflix player to seek";
   const row = doc.createElement("div");
   row.className = "pip-controls-row";
   const elapsed = doc.createElement("span");
@@ -69,7 +70,7 @@ export function createPipPlayer(pipWindow, video, signal) {
     const { seekable, duration, currentTime } = video;
     const start = seekable.length ? seekable.start(0) : 0;
     const end = seekable.length ? seekable.end(seekable.length - 1) : 0;
-    timeline.disabled = end <= start;
+    timeline.disabled = !allowSeeking || end <= start;
     timeline.min = String(start);
     timeline.max = String(end);
     timeline.value = String(currentTime);
@@ -100,13 +101,15 @@ export function createPipPlayer(pipWindow, video, signal) {
     },
     { signal },
   );
-  timeline.addEventListener(
-    "input",
-    () => {
-      if (!timeline.disabled) video.currentTime = timeline.valueAsNumber;
-    },
-    { signal },
-  );
+  if (allowSeeking) {
+    timeline.addEventListener(
+      "input",
+      () => {
+        if (!timeline.disabled) video.currentTime = timeline.valueAsNumber;
+      },
+      { signal },
+    );
+  }
   for (const event of ["play", "pause", "ended", "volumechange"]) {
     video.addEventListener(event, syncPlayback, { signal });
   }
