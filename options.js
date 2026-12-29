@@ -15,6 +15,7 @@ const SWITCHES = {
 };
 
 const get = (id) => document.getElementById(id);
+get("extensionVersion").textContent = chrome.runtime.getManifest().version;
 let blacklistedDomains = [...DEFAULT_SETTINGS.blacklistedDomains];
 let statusTimer = null;
 

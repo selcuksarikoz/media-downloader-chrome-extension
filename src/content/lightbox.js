@@ -6,7 +6,8 @@ import { downloadMedia, previewMedia } from "./media-download.js";
 import { resolveHighestResolutionImageUrl } from "./image-resolution.js";
 import { createLightboxCropController } from "./crop-overlay.js";
 import { repositionOpenControls } from "./action-visibility.js";
-import { copyBlobToClipboard, copyImageToClipboard } from "./clipboard.js";
+import { copyBlobToClipboard, copyFrameToClipboard, copyImageToClipboard } from "./clipboard.js";
+import { fetchImageBlob } from "./media-fetch.js";
 import { readBlobAsDataUrl } from "../shared/utils.js";
 import { createSizeBadge, positionSizeBadge, setSizeBadgeHover } from "./size-badge.js";
 import { getImageFormatLabel, loadImageViaBackground } from "./lightbox-source.js";
@@ -234,7 +235,12 @@ export async function openLightbox(media, url, downloadUrl, options = {}) {
       copyBtn.disabled = true;
       try {
         let copiedType;
-        if (crop.hasSelection()) {
+        const hasCrop = crop.hasSelection();
+        if (media.tagName === "VIDEO") {
+          ({ copiedType } = await copyFrameToClipboard(async () =>
+            hasCrop ? (await crop.exportImage()).blob : fetchImageBlob(mediaUrl),
+          ));
+        } else if (hasCrop) {
           const cropBlobPromise = crop.exportImage().then(({ blob }) => blob);
           copiedType = await copyBlobToClipboard(cropBlobPromise);
         } else {

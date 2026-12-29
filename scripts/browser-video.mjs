@@ -164,12 +164,29 @@ export async function runVideoChecks(ctx) {
             clipboard.height === 360 &&
             !(await page.$(".imd-context-menu")),
         );
+        const checkWebp = async () =>
+          page.evaluate(async () => {
+            const type = "web image/webp";
+            if (!ClipboardItem.supports?.(type)) return !ClipboardItem.supports?.("image/webp");
+            const [item] = await navigator.clipboard.read();
+            if (!item?.types.includes(type) || !item.types.includes("image/png")) return false;
+            const blob = await item.getType(type);
+            return (await blob.slice(8, 12).text()) === "WEBP";
+          });
+        check(
+          `${id}: copied frame includes the selected WebP bytes when supported`,
+          await checkWebp(),
+        );
         await openMenu(id);
         await click(".imd-context-menu .imd-capture-btn");
         await page.waitForFunction(
           () => document.querySelector(".imd-lightbox-image")?.naturalWidth === 640,
         );
         check(`${id}: context Capture Frame opens current-frame lightbox`, true);
+        await clearToast();
+        await click(".imd-lightbox-actions .imd-copy-btn");
+        await waitToast("Copied to clipboard");
+        check(`${id}: lightbox frame copy uses the same clipboard format`, await checkWebp());
         await page.keyboard.press("Escape");
         await page.waitForFunction(() => !document.querySelector(".imd-lightbox-overlay"));
       }
@@ -359,6 +376,17 @@ export async function runVideoChecks(ctx) {
 
   const options = await browser.newPage();
   await options.goto(workerTarget.url().replace("background.js", "options.html"));
+  const version = await worker.evaluate(() => chrome.runtime.getManifest().version);
+  check(
+    "Options shows the project link and installed extension version",
+    await options.evaluate(
+      (installed) =>
+        document.querySelector(".opt-about-link").href ===
+          "https://selcuksarikoz.com/portfolio/media-downloader" &&
+        document.querySelector("#extensionVersion").textContent === installed,
+      version,
+    ),
+  );
   await options.select("#captureType", "png");
   await options.locator("#save").click();
   await options.waitForFunction(() =>

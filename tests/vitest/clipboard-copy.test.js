@@ -667,10 +667,8 @@ describe("copy video frame contract", () => {
     const video = createVideo();
     const write = installClipboard();
     installClipboardItem({ supports: vi.fn((type) => type === "image/png") });
-    const { createImageBitmap, bitmap } = installBitmapFactory();
     const captureBlob = new Blob(["captured-png"], { type: "image/png" });
-    const convertedBlob = new Blob(["converted-png"], { type: "image/png" });
-    canvasBehaviors = [{ blob: captureBlob }, { blob: convertedBlob }];
+    canvasBehaviors = [{ blob: captureBlob }];
     const blockEvents = [];
     const unblockEvents = [];
     const onBlock = (event) => blockEvents.push(event.detail.video);
@@ -685,7 +683,7 @@ describe("copy video frame contract", () => {
     window.removeEventListener(CAPTURE_UNBLOCK_EVENT, onUnblock);
 
     expect(result).toEqual({ copiedType: "png" });
-    expect(createdCanvases).toHaveLength(2);
+    expect(createdCanvases).toHaveLength(1);
     const captureCanvas = createdCanvases[0];
     expect(captureCanvas.width).toBe(1280);
     expect(captureCanvas.height).toBe(720);
@@ -694,13 +692,9 @@ describe("copy video frame contract", () => {
     expect(captureCanvas.context.drawImage).toHaveBeenCalledWith(video, 0, 0, 1280, 720);
     expect(captureCanvas.toBlobArgs.mimeType).toBe("image/png");
     expect(captureCanvas.toBlobArgs.quality).toBeUndefined();
-    expect(createImageBitmap).toHaveBeenCalledWith(captureBlob);
-    const conversionCanvas = createdCanvases[1];
-    expect(conversionCanvas.context.drawImage).toHaveBeenCalledWith(bitmap, 0, 0);
-    expect(bitmap.close).toHaveBeenCalledTimes(1);
     expect(write).toHaveBeenCalledTimes(1);
     const item = write.mock.calls[0][0][0];
-    expect(await item.items["image/png"]).toBe(convertedBlob);
+    expect(await item.items["image/png"]).toBe(captureBlob);
     expect(blockEvents).toEqual([video]);
     expect(unblockEvents).toEqual([video]);
     expect(video.currentTime).toBe(12.5);
@@ -716,21 +710,21 @@ describe("copy video frame contract", () => {
     const video = createVideo({ currentTime: 3.25, paused: false, loop: true });
     const write = installClipboard();
     installClipboardItem({ supports: vi.fn(() => true) });
-    installBitmapFactory();
     const captureBlob = new Blob(["captured-jpg"], { type: "image/jpeg" });
-    canvasBehaviors = [
-      { blob: captureBlob },
-      { blob: new Blob(["converted"], { type: "image/png" }) },
-    ];
+    canvasBehaviors = [{ blob: captureBlob }];
 
     const result = await copyVideoFrameToClipboard(video);
 
-    expect(result).toEqual({ copiedType: "png" });
+    expect(result).toEqual({ copiedType: "jpg" });
+    expect(createdCanvases).toHaveLength(1);
     expect(createdCanvases[0].toBlobArgs).toMatchObject({
       mimeType: "image/jpeg",
       quality: 0.92,
     });
     expect(write).toHaveBeenCalledTimes(1);
+    const item = write.mock.calls[0][0][0];
+    expect(item.types).toEqual(["image/jpeg"]);
+    expect(await item.items["image/jpeg"]).toBe(captureBlob);
     expect(video.currentTime).toBe(3.25);
     expect(video.paused).toBe(false);
     expect(video.loop).toBe(true);
@@ -738,17 +732,35 @@ describe("copy video frame contract", () => {
     expect(video.pause).not.toHaveBeenCalled();
   });
 
+  it("writes the selected web format alongside PNG in the same clipboard item", async () => {
+    settings.captureType = "webp";
+    const write = installClipboard();
+    installClipboardItem({ supports: (type) => type === "web image/webp" || type === "image/png" });
+    const original = new Blob(["captured webp"], { type: "image/webp" });
+    const compatible = new Blob(["compatible png"], { type: "image/png" });
+    canvasBehaviors = [{ blob: original }, { blob: compatible }];
+    const { createImageBitmap } = installBitmapFactory();
+
+    await expect(copyVideoFrameToClipboard(createVideo())).resolves.toEqual({
+      copiedType: "webp + png",
+    });
+
+    expect(createdCanvases[0].toBlobArgs.mimeType).toBe("image/webp");
+    expect(createImageBitmap).toHaveBeenCalledWith(original);
+    expect(write).toHaveBeenCalledTimes(1);
+    const item = write.mock.calls[0][0][0];
+    expect(item.types).toEqual(["web image/webp", "image/png"]);
+    expect(await item.items["web image/webp"]).toBe(original);
+    expect(await item.items["image/png"]).toBe(compatible);
+  });
+
   it("uses PNG capture when the configured format has no clipboard support", async () => {
     settings.captureType = "webp";
     const video = createVideo();
     const write = installClipboard();
-    const supports = vi.fn((type) => type !== "image/webp");
+    const supports = vi.fn((type) => type === "image/png");
     installClipboardItem({ supports });
-    installBitmapFactory();
-    canvasBehaviors = [
-      { blob: new Blob(["captured-png"], { type: "image/png" }) },
-      { blob: new Blob(["converted"], { type: "image/png" }) },
-    ];
+    canvasBehaviors = [{ blob: new Blob(["captured-png"], { type: "image/png" }) }];
 
     await copyVideoFrameToClipboard(video);
 

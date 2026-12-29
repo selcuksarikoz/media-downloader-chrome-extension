@@ -314,6 +314,7 @@ async function main() {
     if (!hasVideo) {
       skip("video actions", "ffmpeg not available to generate sample.mp4");
     } else {
+      await setSettings({ captureType: "png" });
       const sampleMp4 = await fixture("sample.mp4");
       const hoverVideo = async (selector) => {
         await page.evaluate((sel) => {

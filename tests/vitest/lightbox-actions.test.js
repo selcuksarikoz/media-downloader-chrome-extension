@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   downloadBlobFile: vi.fn(),
   copyImageToClipboard: vi.fn(),
   copyBlobToClipboard: vi.fn(),
+  copyFrameToClipboard: vi.fn(),
   repositionOpenControls: vi.fn(),
   loadImageViaBackground: vi.fn(),
   readBlobAsDataUrl: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock("../../src/content/action-visibility.js", () => ({
 vi.mock("../../src/content/clipboard.js", () => ({
   copyImageToClipboard: mocks.copyImageToClipboard,
   copyBlobToClipboard: mocks.copyBlobToClipboard,
+  copyFrameToClipboard: mocks.copyFrameToClipboard,
 }));
 vi.mock("../../src/content/lightbox-source.js", () => ({
   getImageFormatLabel: () => "JPG",
@@ -201,6 +203,20 @@ describe("lightbox preview and copy actions with crop", () => {
     expect(mocks.copyImageToClipboard).toHaveBeenCalledWith(img, SOURCE_URL);
     expect(mocks.copyBlobToClipboard).not.toHaveBeenCalled();
     expect(mocks.buildCroppedImage).not.toHaveBeenCalled();
+  });
+
+  it("uses the frame clipboard path for the video capture lightbox", async () => {
+    const video = document.createElement("video");
+    await openLightbox(video, "data:image/webp;base64,FRAME");
+    mocks.copyFrameToClipboard.mockResolvedValue({ copiedType: "webp + png" });
+
+    document.querySelector(".imd-lightbox-actions .imd-copy-btn").click();
+
+    await vi.waitFor(() => {
+      expect(mocks.showToast).toHaveBeenCalledWith("Copied to clipboard (webp + png).");
+    });
+    expect(mocks.copyFrameToClipboard).toHaveBeenCalledWith(expect.any(Function));
+    expect(mocks.copyImageToClipboard).not.toHaveBeenCalled();
   });
 
   it("keeps the lightbox open and re-enables preview when crop export fails", async () => {

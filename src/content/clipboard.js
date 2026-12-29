@@ -1,11 +1,12 @@
 import { settings } from "./state.js";
-import { getFrameCaptureFormat, getClipboardImageFormat } from "./utils.js";
+import { getFrameCaptureFormat } from "./utils.js";
 import { captureVideoFrameBlobWithFallbacks } from "./capture-core.js";
 import { resolveImageCandidateUrls } from "./image-resolution.js";
 import { fetchImageBlob } from "./media-fetch.js";
 
 const CLIPBOARD_UNAVAILABLE_MESSAGE =
   "Clipboard is not available on this page (an HTTPS page is required).";
+const PNG = getFrameCaptureFormat("png");
 
 function assertClipboardAvailable() {
   if (
@@ -22,51 +23,56 @@ function assertClipboardAvailable() {
  * activation. Chromium accepts a Promise<Blob> for a ClipboardItem value and
  * waits for it while the image is fetched and re-encoded.
  */
-function writePngPromise(pngPromise) {
-  assertClipboardAvailable();
-  const writePromise = navigator.clipboard.write([new ClipboardItem({ "image/png": pngPromise })]);
-  // Mark the promise handled while preparation/encoding is still in flight;
-  // callers still await the original promise below and receive its rejection.
-  writePromise.catch(() => {});
-  return writePromise;
-}
-
-async function awaitClipboard(pngPromise, writePromise) {
-  await Promise.all([pngPromise, writePromise]);
-  return "png";
+async function writeImagePromises(representations) {
+  const promises = Object.values(representations);
+  // Keep the encoder's rejection handled if ClipboardItem or write throws synchronously.
+  promises.forEach((promise) => promise.catch(() => {}));
+  const write = navigator.clipboard.write([new ClipboardItem(representations)]);
+  await Promise.all([...promises, write]);
 }
 
 export async function copyImageToClipboard(image, preferredUrl) {
   assertClipboardAvailable();
-  const pngPromise = prepareImagePngForCopy(image, preferredUrl);
-  pngPromise.catch(() => {});
-  const writePromise = writePngPromise(pngPromise);
-  const copiedType = await awaitClipboard(pngPromise, writePromise);
-  return { copiedType };
+  await writeImagePromises({ [PNG.mimeType]: prepareImagePngForCopy(image, preferredUrl) });
+  return { copiedType: PNG.extension };
 }
 
-export async function copyVideoFrameToClipboard(video) {
-  assertClipboardAvailable();
-  const preferredFormat = getFrameCaptureFormat(settings.captureType);
-  const clipboardFormat = getClipboardImageFormat(preferredFormat);
-  const pngPromise = captureVideoFrameBlobWithFallbacks(video, clipboardFormat.extension).then(
-    (blob) => convertImageBlobToPng(blob),
+export function copyVideoFrameToClipboard(video) {
+  return copyFrameToClipboard((format) =>
+    captureVideoFrameBlobWithFallbacks(video, format.extension),
   );
-  pngPromise.catch(() => {});
-  const writePromise = writePngPromise(pngPromise);
-  const copiedType = await awaitClipboard(pngPromise, writePromise);
-  return { copiedType };
+}
+
+/** Copy a newly captured frame or the frame that is already open in the lightbox. */
+export async function copyFrameToClipboard(getBlob) {
+  assertClipboardAvailable();
+  const preferred = getFrameCaptureFormat(settings.captureType);
+  const customType = `web ${preferred.mimeType}`;
+  const standardSupported =
+    preferred.mimeType === PNG.mimeType || ClipboardItem.supports?.(preferred.mimeType);
+  const customSupported = !standardSupported && ClipboardItem.supports?.(customType);
+  const format = standardSupported || customSupported ? preferred : PNG;
+  const type = customSupported ? customType : format.mimeType;
+  const source = getBlob(format);
+  const frame = source.then((blob) =>
+    blob.type === format.mimeType ? blob : convertImageBlob(blob, format),
+  );
+  const representations = { [type]: frame };
+  if (customSupported) {
+    // Keep regular image paste available alongside Chromium's web-format bytes.
+    representations[PNG.mimeType] = frame.then((blob) => convertImageBlob(blob));
+  }
+  await writeImagePromises(representations);
+  return { copiedType: customSupported ? `${format.extension} + png` : format.extension };
 }
 
 /** Write an image blob (or a promise for one) to the system clipboard. */
 export async function copyBlobToClipboard(blobOrPromise) {
   if (typeof blobOrPromise?.then === "function") blobOrPromise.catch(() => {});
   assertClipboardAvailable();
-  const pngPromise = Promise.resolve(blobOrPromise).then((blob) => convertImageBlobToPng(blob));
-  pngPromise.catch(() => {});
-  const writePromise = writePngPromise(pngPromise);
-  const copiedType = await awaitClipboard(pngPromise, writePromise);
-  return copiedType;
+  const pngPromise = Promise.resolve(blobOrPromise).then((blob) => convertImageBlob(blob));
+  await writeImagePromises({ [PNG.mimeType]: pngPromise });
+  return PNG.extension;
 }
 
 async function resolveImageCopyUrls(image, preferredUrl) {
@@ -117,7 +123,7 @@ async function prepareImagePngForCopy(image, preferredUrl) {
 async function fetchImagePng(url) {
   const blob = await fetchImageBlob(url);
   if (!blob?.size) throw new Error("Fetched image is empty.");
-  return convertImageBlobToPng(blob);
+  return convertImageBlob(blob);
 }
 
 /** Draw an already-loaded image element onto a canvas as PNG. */
@@ -131,15 +137,19 @@ async function drawImageElementToPng(image) {
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Canvas is unavailable.");
   context.drawImage(image, 0, 0, width, height);
-  return canvasToPngBlob(canvas);
+  return encodeCanvas(canvas, PNG);
 }
 
-function canvasToPngBlob(canvas) {
+function encodeCanvas(canvas, format) {
   return new Promise((resolve, reject) => {
     try {
       canvas.toBlob(
-        (png) => (png ? resolve(png) : reject(new Error("PNG conversion failed."))),
-        "image/png",
+        (blob) =>
+          blob?.type === format.mimeType
+            ? resolve(blob)
+            : reject(new Error(`${format.extension.toUpperCase()} conversion failed.`)),
+        format.mimeType,
+        format.quality,
       );
     } catch (error) {
       reject(error);
@@ -147,10 +157,10 @@ function canvasToPngBlob(canvas) {
   });
 }
 
-/** Re-encode any image blob into a PNG blob. */
-async function convertImageBlobToPng(blob) {
+/** Re-encode image bytes for a clipboard representation. */
+async function convertImageBlob(blob, format = PNG) {
   if (typeof createImageBitmap !== "function") {
-    return convertImageBlobViaElement(blob, new Error("Image decoding is unavailable."));
+    return convertImageBlobViaElement(blob, format, new Error("Image decoding is unavailable."));
   }
   let bitmap;
   try {
@@ -158,7 +168,7 @@ async function convertImageBlobToPng(blob) {
   } catch (error) {
     // Chromium cannot createImageBitmap some formats (notably SVG) or blobs
     // served without an image Content-Type. <img> decoding handles those.
-    return convertImageBlobViaElement(blob, error);
+    return convertImageBlobViaElement(blob, format, error);
   }
   try {
     const width = bitmap.width || 0;
@@ -170,14 +180,14 @@ async function convertImageBlobToPng(blob) {
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Canvas is unavailable.");
     context.drawImage(bitmap, 0, 0);
-    return await canvasToPngBlob(canvas);
+    return await encodeCanvas(canvas, format);
   } finally {
     bitmap.close?.();
   }
 }
 
-/** Decode a blob through an object-URL <img>, then rasterize it as PNG. */
-async function convertImageBlobViaElement(blob, originalError) {
+/** Decode a blob through an object-URL <img>, then rasterize it. */
+async function convertImageBlobViaElement(blob, format, originalError) {
   let objectUrl = null;
   try {
     objectUrl = URL.createObjectURL(blob);
@@ -189,7 +199,7 @@ async function convertImageBlobViaElement(blob, originalError) {
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Canvas is unavailable.");
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return await canvasToPngBlob(canvas);
+    return await encodeCanvas(canvas, format);
   } catch {
     throw originalError;
   } finally {

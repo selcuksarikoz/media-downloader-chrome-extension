@@ -41,17 +41,6 @@ export function getFrameCaptureFormat(captureType = settings.captureType) {
   return formats[captureType] ?? formats.jpg;
 }
 
-export function getClipboardImageFormat(preferredFormat) {
-  if (
-    typeof ClipboardItem !== "undefined" &&
-    typeof ClipboardItem.supports === "function" &&
-    !ClipboardItem.supports(preferredFormat.mimeType)
-  ) {
-    return getFrameCaptureFormat("png");
-  }
-  return preferredFormat;
-}
-
 export function parseSrcset(srcset) {
   if (!srcset) return [];
   return srcset

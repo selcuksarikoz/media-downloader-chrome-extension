@@ -126,7 +126,7 @@
             <div class="opt-row-text">
               <label class="opt-label" for="captureType">Frame capture format</label>
               <span class="opt-desc" id="captureTypeDesc">
-                Used for captured, previewed, and copied video frames.
+                Used for captured and previewed video frames, and for copying where supported.
               </span>
             </div>
             <select id="captureType" class="opt-select" aria-describedby="captureTypeDesc">
@@ -264,6 +264,26 @@
         <button type="submit" id="save" class="opt-button opt-button-primary">Save changes</button>
       </footer>
     </form>
+
+    <footer class="opt-about" aria-label="About Media Downloader">
+      <div class="opt-card">
+        <a
+          class="opt-row opt-about-link"
+          href="https://selcuksarikoz.com/portfolio/media-downloader"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span class="opt-label">Project page</span>
+          <span class="opt-desc opt-about-value">
+            selcuksarikoz.com <span class="opt-about-external" aria-hidden="true">↗</span>
+          </span>
+        </a>
+        <div class="opt-row">
+          <span class="opt-label">Installed version</span>
+          <span id="extensionVersion" class="opt-desc opt-about-value"></span>
+        </div>
+      </div>
+    </footer>
 
     <script type="module" src="options.js"></script>
   </body>
