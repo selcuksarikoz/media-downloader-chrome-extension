@@ -134,8 +134,9 @@ async function main() {
       worker.evaluate(async (patch) => {
         await chrome.storage.sync.set(patch);
       }, values);
+    const optionsUrl = workerTarget.url().replace("background.js", "options.html");
     if (process.argv.includes("--pip-only")) {
-      await runCaptionedPipChecks({ browser, fixtureDir, check, setSettings });
+      await runCaptionedPipChecks({ browser, fixtureDir, check, setSettings, optionsUrl });
       if (results.some((result) => !result.ok)) process.exitCode = 1;
       return;
     }
@@ -492,11 +493,12 @@ async function main() {
       waitNewDownload,
     });
 
-    await runCaptionedPipChecks({ browser, fixtureDir, check, setSettings });
+    await runCaptionedPipChecks({ browser, fixtureDir, check, setSettings, optionsUrl });
 
     // 7. No uncaught page errors during the entire run.
     check("page errors: none", pageErrors.length === 0, pageErrors.join(" | "));
   } catch (error) {
+    if (process.argv.includes("--pip-only")) throw error;
     const pages = await browser.pages();
     const failedPage = pages.find((candidate) => candidate.url() === origin + "/");
     await mkdir(join(ROOT, "out"), { recursive: true });

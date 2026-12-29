@@ -38,7 +38,7 @@ export const MIN_CROP_SIZE_PX = 24;
 
 // Icons from Lucide (https://lucide.dev, ISC license), inlined so the content
 // script ships no icon dependency. Stroke-based: colour comes from `color`.
-const lucide = (body) =>
+export const lucide = (body) =>
   `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
 
 export const DOWNLOAD_ICON = lucide(

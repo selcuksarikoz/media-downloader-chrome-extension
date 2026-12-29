@@ -66,6 +66,9 @@ function init() {
     if (changes.autoPictureInPicture) {
       applyAutoPictureInPictureSetting();
     }
+    if (changes.pipSubtitleSize || changes.pipSubtitleBackground) {
+      documentPipSession?.updateSubtitles();
+    }
     if (changes.blockPopups) {
       applyPopupBlockerSetting();
     }

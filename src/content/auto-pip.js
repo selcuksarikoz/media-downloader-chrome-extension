@@ -26,7 +26,7 @@ import {
 import { createCaptureId } from "./utils.js";
 import { AUTO_PIP_CONFIG_EVENT } from "./constants.js";
 import { AUTO_PIP_CAPTIONS_EVENT } from "../shared/events.js";
-import { requestCaptionedPip } from "./document-pip.js";
+import { requestDocumentPip } from "./document-pip.js";
 
 const MIN_READY_STATE = 2;
 const AUTO_PIP_MIN_WIDTH = 470;
@@ -201,10 +201,10 @@ async function enterAutoPictureInPicture() {
   const video = refreshAutoPictureInPictureCandidate();
   if (!video || typeof video.requestPictureInPicture !== "function") return;
   if (navigator.userActivation?.isActive) {
-    const captioned = requestCaptionedPip(video, { automatic: true });
-    if (captioned) {
+    const request = requestDocumentPip(video, { automatic: true });
+    if (request) {
       try {
-        await captioned;
+        await request;
         return;
       } catch {
         if (document.visibilityState !== "hidden" || !settings.autoPictureInPicture) return;
@@ -268,7 +268,8 @@ async function exitOwnedAutoPictureInPicture() {
 
 function onCaptionedPipRequest(event) {
   if (!settings.autoPictureInPicture || typeof event.detail?.automatic !== "boolean") return;
-  const { videoId, automatic } = event.detail;
+  const { videoId } = event.detail;
+  const automatic = event.detail.automatic || document.visibilityState === "hidden";
   const video = autoPipConfiguredVideo;
   if (!videoId || video?.dataset.imdCaptureId !== videoId) return;
   if (documentPipRequest || documentPipSession) {
@@ -276,7 +277,7 @@ function onCaptionedPipRequest(event) {
     return;
   }
   if (automatic && document.visibilityState !== "hidden") return;
-  const request = requestCaptionedPip(video, { automatic });
+  const request = requestDocumentPip(video, { automatic });
   if (!request) return;
   event.preventDefault();
   request.catch(() => {

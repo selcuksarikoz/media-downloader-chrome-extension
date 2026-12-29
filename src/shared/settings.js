@@ -27,5 +27,12 @@ export const DEFAULT_SETTINGS = {
   minWidth: 150,
   useContextMenu: false,
   autoPictureInPicture: true,
+  autoPictureInPictureStyle: "custom",
+  pipSubtitleSize: "medium",
+  pipSubtitleBackground: "shadow",
   blockPopups: true,
 };
+
+export function normalizeAutoPipStyle(value) {
+  return value === "native" ? value : DEFAULT_SETTINGS.autoPictureInPictureStyle;
+}

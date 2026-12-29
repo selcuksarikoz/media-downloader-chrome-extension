@@ -9,57 +9,17 @@ import {
   setDocumentPipSession,
   videoTrimRecordings,
 } from "./state.js";
-import {
-  getNetflixCaptionRoot,
-  hasShowingTextTrack,
-  mirrorNetflixCaptions,
-} from "./pip-captions.js";
+import { getNetflixCaptionRoot, hasShowingTextTrack, mirrorPipCaptions } from "./pip-captions.js";
+import { normalizeAutoPipStyle } from "../shared/settings.js";
 import { refreshMediaActionState } from "./action-ui.js";
+import { createPipPlayer } from "./pip-player.js";
 
-const PLAYER_STYLES = `
-  body { margin: 0; background: black; }
-  body > video {
-    display: block !important;
-    position: absolute !important;
-    inset: 0 !important;
-    width: 100% !important;
-    height: 100% !important;
-    max-width: none !important;
-    max-height: none !important;
-    margin: 0 !important;
-    object-fit: contain !important;
-    transform: none !important;
-    z-index: 0 !important;
-  }
-  #imd-pip-captions {
-    position: absolute;
-    inset: auto 5% 13%;
-    z-index: 1;
-    text-align: center;
-    pointer-events: none;
-    color: white;
-    font: 600 clamp(13px, 4vw, 36px)/1.35 system-ui, sans-serif;
-    white-space: pre-line;
-    overflow-wrap: anywhere;
-  }
-  #imd-pip-captions span {
-    padding: 0 .25em;
-    background: rgb(0 0 0 / 80%);
-    box-decoration-break: clone;
-  }
-  #imd-pip-captions span:empty { display: none; }
-  #imd-pip-play {
-    position: absolute;
-    inset: auto auto 8px 8px;
-    z-index: 2;
-    padding: 4px 8px;
-    background: rgb(0 0 0 / 80%);
-    color: white;
-    border: 1px solid currentColor;
-    border-radius: 4px;
-  }
-  video[controls] ~ #imd-pip-play { display: none; }
-`;
+function autoUsesCustomPlayer() {
+  return (
+    settings.autoPictureInPicture &&
+    normalizeAutoPipStyle(settings.autoPictureInPictureStyle) === "custom"
+  );
+}
 
 function canMoveVideo(video) {
   const id = video.dataset.imdCaptureId;
@@ -75,10 +35,11 @@ function canMoveVideo(video) {
 }
 
 // Return synchronously so the Media Session handler can use the same PiP token.
-export function requestCaptionedPip(video, { automatic = false } = {}) {
+export function requestDocumentPip(video, { automatic = false } = {}) {
   const api = window.documentPictureInPicture;
   if (
-    !api ||
+    typeof api?.requestWindow !== "function" ||
+    (automatic && !autoUsesCustomPlayer()) ||
     window.top !== window ||
     api.window ||
     document.pictureInPictureElement ||
@@ -89,7 +50,7 @@ export function requestCaptionedPip(video, { automatic = false } = {}) {
     return null;
   }
   const captionRoot = getNetflixCaptionRoot(video);
-  if (!captionRoot && !hasShowingTextTrack(video)) return null;
+  if (!automatic && !captionRoot && !hasShowingTextTrack(video)) return null;
 
   const videoRect = video.getBoundingClientRect();
   const width = Math.min(640, Math.max(320, Math.round(videoRect.width)));
@@ -99,7 +60,7 @@ export function requestCaptionedPip(video, { automatic = false } = {}) {
     .then((pipWindow) => {
       if (
         !canMoveVideo(video) ||
-        (automatic && (!settings.autoPictureInPicture || document.visibilityState !== "hidden"))
+        (automatic && (!autoUsesCustomPlayer() || document.visibilityState !== "hidden"))
       ) {
         pipWindow.close();
         return;
@@ -118,9 +79,6 @@ export function requestCaptionedPip(video, { automatic = false } = {}) {
 
 function mountVideo(pipWindow, video, rect, captionRoot, automatic) {
   const pipDocument = pipWindow.document;
-  const sheet = new pipWindow.CSSStyleSheet();
-  sheet.replaceSync(PLAYER_STYLES);
-  pipDocument.adoptedStyleSheets = [sheet];
   pipDocument.title = document.title;
 
   const captions = pipDocument.createElement("div");
@@ -128,18 +86,6 @@ function mountVideo(pipWindow, video, rect, captionRoot, automatic) {
   const captionText = pipDocument.createElement("span");
   captionText.dir = "auto";
   captions.append(captionText);
-  const playButton = pipDocument.createElement("button");
-  playButton.id = "imd-pip-play";
-  playButton.type = "button";
-  const syncPlayButton = () => {
-    playButton.textContent = video.paused ? "Play" : "Pause";
-  };
-  playButton.addEventListener("click", () => {
-    if (video.paused) video.play().catch(() => {});
-    else video.pause();
-  });
-  syncPlayButton();
-
   const placeholder = document.createElement("div");
   placeholder.setAttribute("aria-hidden", "true");
   const style = getComputedStyle(video);
@@ -152,16 +98,16 @@ function mountVideo(pipWindow, video, rect, captionRoot, automatic) {
 
   const controller = new AbortController();
   const { signal } = controller;
+  const { elements, updateSubtitles } = createPipPlayer(pipWindow, video, signal);
+  mirrorPipCaptions(video, captionRoot, captionText, signal);
   const removalObserver = new MutationObserver(() => {
     if (!placeholder.isConnected || video.ownerDocument !== pipDocument || !video.isConnected) {
       close();
     }
   });
-  const stopMirroring = captionRoot ? mirrorNetflixCaptions(captionRoot, captionText) : null;
   const restore = () => {
     controller.abort();
     removalObserver.disconnect();
-    stopMirroring?.();
     if (video.ownerDocument === pipDocument && placeholder.isConnected) {
       placeholder.replaceWith(video);
     } else {
@@ -177,16 +123,13 @@ function mountVideo(pipWindow, video, rect, captionRoot, automatic) {
   };
   pipWindow.addEventListener("pagehide", restore, { signal, once: true });
   window.addEventListener("pagehide", close, { signal, once: true });
-  video.addEventListener("play", syncPlayButton, { signal });
-  video.addEventListener("pause", syncPlayButton, { signal });
-  video.addEventListener("ended", syncPlayButton, { signal });
 
   // Chromium keeps the player and decoder when this element moves to its
   // opener-owned PiP document. The placeholder records where it belongs.
   video.before(placeholder);
-  pipDocument.body.append(video, captions, playButton);
+  pipDocument.body.append(video, captions, ...elements);
   removalObserver.observe(document, { childList: true, subtree: true });
   removalObserver.observe(pipDocument.body, { childList: true });
-  setDocumentPipSession({ video, placeholder, automatic, close });
+  setDocumentPipSession({ video, placeholder, automatic, close, updateSubtitles });
   refreshMediaActionState(video);
 }

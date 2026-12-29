@@ -1,4 +1,5 @@
 import { DEFAULT_BLACKLISTED_DOMAINS, DEFAULT_SETTINGS } from "./shared.js";
+import { normalizeAutoPipStyle } from "./src/shared/settings.js";
 
 const CAPTURE_TYPES = ["jpg", "png", "webp"];
 const STATUS_CLEAR_MS = 2500;
@@ -48,6 +49,12 @@ function syncControlStyle() {
   get("positionRow").classList.toggle("is-disabled", usesMenu);
 }
 
+function syncAutoPipStyle() {
+  const disabled = !get("autoPictureInPicture").checked;
+  get("autoPictureInPictureStyle").disabled = disabled;
+  get("autoPictureInPictureStyleRow").classList.toggle("is-disabled", disabled);
+}
+
 function saveOptions(event) {
   event?.preventDefault();
   const minWidth = Number.parseInt(get("minWidth").value, 10);
@@ -62,6 +69,7 @@ function saveOptions(event) {
       downloadFolder: "",
       useContextMenu: get("useContextMenu").checked,
       captureType: get("captureType").value,
+      autoPictureInPictureStyle: normalizeAutoPipStyle(get("autoPictureInPictureStyle").value),
       blacklistedDomains,
       minWidth: Number.isFinite(minWidth) && minWidth >= 0 ? minWidth : DEFAULT_SETTINGS.minWidth,
     },
@@ -89,9 +97,11 @@ function restoreOptions() {
       ? items.captureType
       : DEFAULT_SETTINGS.captureType;
     get("minWidth").value = items.minWidth;
+    get("autoPictureInPictureStyle").value = normalizeAutoPipStyle(items.autoPictureInPictureStyle);
     blacklistedDomains = normalizeDomainList(items.blacklistedDomains);
     renderBlacklist();
     syncControlStyle();
+    syncAutoPipStyle();
     setDirty(false);
   });
 }
@@ -202,6 +212,7 @@ function onFormEdit(event) {
   // Typing a domain is not a pending settings change; Add saves it directly.
   if (event.target.id === "blacklistDomain") return;
   if (event.target.name === "controlStyle") syncControlStyle();
+  if (event.target.id === "autoPictureInPicture") syncAutoPipStyle();
   setDirty(true);
 }
 

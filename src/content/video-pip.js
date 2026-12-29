@@ -1,5 +1,5 @@
 import { documentPipRequest, documentPipSession } from "./state.js";
-import { requestCaptionedPip } from "./document-pip.js";
+import { requestDocumentPip } from "./document-pip.js";
 import { showToast } from "./toast.js";
 
 export async function togglePictureInPicture(video) {
@@ -15,7 +15,7 @@ export async function togglePictureInPicture(video) {
     }
 
     try {
-      const request = requestCaptionedPip(video);
+      const request = requestDocumentPip(video);
       if (request) {
         await request;
         if (documentPipSession?.video === video) {

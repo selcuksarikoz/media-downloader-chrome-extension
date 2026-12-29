@@ -191,6 +191,23 @@
             />
           </div>
 
+          <div class="opt-row" id="autoPictureInPictureStyleRow">
+            <div class="opt-row-text">
+              <label class="opt-label" for="autoPictureInPictureStyle">Automatic PiP player</label>
+              <span class="opt-desc" id="autoPictureInPictureStyleDesc">
+                Choose Chrome’s player or the extension’s player with subtitle support.
+              </span>
+            </div>
+            <select
+              id="autoPictureInPictureStyle"
+              class="opt-select"
+              aria-describedby="autoPictureInPictureStyleDesc"
+            >
+              <option value="native">Chrome native</option>
+              <option value="custom">Custom with subtitles</option>
+            </select>
+          </div>
+
           <div class="opt-row">
             <div class="opt-row-text">
               <label class="opt-label" for="blockPopups">Block pop-up ads</label>

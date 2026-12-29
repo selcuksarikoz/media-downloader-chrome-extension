@@ -1,7 +1,24 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-export async function runCaptionedPipChecks({ browser, fixtureDir, check, setSettings }) {
+async function saveAutoPipPlayer(options, style) {
+  const toggle = "#autoPictureInPicture";
+  await options.waitForSelector(toggle);
+  if (!(await options.$eval(toggle, (input) => input.checked))) await options.click(toggle);
+  await options.select("#autoPictureInPictureStyle", style);
+  await options.click("#save");
+  await options.waitForFunction(
+    () => document.querySelector("#status")?.textContent === "Settings saved.",
+  );
+}
+
+export async function runCaptionedPipChecks({
+  browser,
+  fixtureDir,
+  check,
+  setSettings,
+  optionsUrl,
+}) {
   const page = await browser.newPage();
   const stream = await readFile(join(fixtureDir, "stream.mp4"));
   const origin = "https://www.netflix.com";
@@ -39,7 +56,10 @@ export async function runCaptionedPipChecks({ browser, fixtureDir, check, setSet
     });
     await setSettings({
       autoPictureInPicture: false,
+      autoPictureInPictureStyle: "native",
       blacklistedDomains: [],
+      pipSubtitleSize: "medium",
+      pipSubtitleBackground: "shadow",
       showVideoControls: true,
       useContextMenu: true,
     });
@@ -72,6 +92,68 @@ export async function runCaptionedPipChecks({ browser, fixtureDir, check, setSet
           window.fixtureVideo.currentTime === 2,
       ),
     );
+    await page.evaluate(() => {
+      const pip = documentPictureInPicture.window.document;
+      const timeline = pip.querySelector(".pip-timeline");
+      timeline.value = "1.5";
+      timeline.dispatchEvent(new Event("input"));
+    });
+    await page.waitForFunction(() => Math.abs(window.fixtureVideo.currentTime - 1.5) < 0.05);
+    await page.evaluate(() => {
+      const pip = documentPictureInPicture.window.document;
+      pip.querySelector(".pip-mute").click();
+      pip.querySelector(".pip-play").click();
+    });
+    await page.waitForFunction(
+      () =>
+        !window.fixtureVideo.paused &&
+        !window.fixtureVideo.muted &&
+        window.fixtureVideo.currentTime >= 1.5 &&
+        documentPictureInPicture.window.document.querySelector(".pip-play").title === "Pause",
+    );
+    await page.evaluate(() => {
+      const pip = documentPictureInPicture.window.document;
+      pip.querySelector(".pip-play").click();
+      pip.querySelector(".pip-mute").click();
+      window.fixtureVideo.currentTime = 2;
+      pip.querySelector(".pip-subtitles").click();
+    });
+    await page.waitForFunction(() =>
+      documentPictureInPicture.window.document
+        .querySelector(".pip-caption-settings")
+        .matches(":popover-open"),
+    );
+    const defaultFontSize = await page.evaluate(() => {
+      const pipWindow = documentPictureInPicture.window;
+      const captions = pipWindow.document.querySelector("#imd-pip-captions");
+      return parseFloat(pipWindow.getComputedStyle(captions).fontSize);
+    });
+    await page.evaluate(() => {
+      const pip = documentPictureInPicture.window.document;
+      const [size, background] = pip.querySelectorAll(".pip-caption-settings select");
+      size.value = "large";
+      size.dispatchEvent(new Event("change"));
+      background.value = "solid";
+      background.dispatchEvent(new Event("change"));
+    });
+    await page.waitForFunction(
+      (originalSize) => {
+        const pipWindow = documentPictureInPicture.window;
+        const captions = pipWindow.document.querySelector("#imd-pip-captions");
+        const fontSize = parseFloat(pipWindow.getComputedStyle(captions).fontSize);
+        const background = pipWindow.getComputedStyle(captions.firstElementChild).backgroundColor;
+        return (
+          window.fixtureVideo.paused &&
+          window.fixtureVideo.muted &&
+          window.fixtureVideo.currentTime === 2 &&
+          fontSize > originalSize &&
+          background === "rgb(0, 0, 0)"
+        );
+      },
+      {},
+      defaultFontSize,
+    );
+    check("custom PiP: playback controls and live subtitle preferences", true);
     await page.evaluate(() => {
       document.querySelector(".player-timedtext").innerHTML =
         '<div class="player-timedtext-text-container">Translation<br>Second line</div>';
@@ -106,13 +188,38 @@ export async function runCaptionedPipChecks({ browser, fixtureDir, check, setSet
     );
     check("captioned PiP: controls reflect settings changed while the window was open", true);
 
-    await setSettings({ autoPictureInPicture: true, blacklistedDomains: ["netflix.com"] });
+    await setSettings({ blacklistedDomains: ["netflix.com"] });
     await page.waitForFunction(() => !window.fixtureVideo.dataset.imdProcessed);
     await page.evaluate(() => {
       document.querySelector(".player-timedtext").hidden = false;
     });
     const other = await browser.newPage();
     try {
+      await other.goto(optionsUrl);
+      await other.waitForFunction(
+        () => document.querySelector("#autoPictureInPictureStyle").disabled,
+      );
+      await saveAutoPipPlayer(other, "native");
+      await other.reload();
+      await other.waitForFunction(() => {
+        const select = document.querySelector("#autoPictureInPictureStyle");
+        return select.value === "native" && !select.disabled;
+      });
+      await page.bringToFront();
+      await page.click("#play");
+      await page.waitForFunction(() => window.fixtureVideo.hasAttribute("autopictureinpicture"));
+      await other.bringToFront();
+      await page.waitForFunction(
+        () =>
+          document.pictureInPictureElement === window.fixtureVideo &&
+          !documentPictureInPicture.window,
+      );
+      check("automatic PiP: the saved Chrome native option bypasses the custom player", true);
+      await page.bringToFront();
+      await page.waitForFunction(() => !document.pictureInPictureElement);
+      await page.evaluate(() => window.fixtureVideo.pause());
+      await other.bringToFront();
+      await saveAutoPipPlayer(other, "custom");
       await page.bringToFront();
       await page.click("#play");
       await page.waitForFunction(() => window.fixtureVideo.hasAttribute("autopictureinpicture"));
@@ -123,6 +230,13 @@ export async function runCaptionedPipChecks({ browser, fixtureDir, check, setSet
             ?.textContent === "Translation\nSecond line",
       );
       check("captioned PiP: automatic entry works with Netflix controls blacklisted", true);
+      check(
+        "captioned PiP: subtitle preferences persist when the window opens again",
+        await page.evaluate(() => {
+          const { dataset } = documentPictureInPicture.window.document.body;
+          return dataset.captionSize === "large" && dataset.captionBackground === "solid";
+        }),
+      );
       await page.bringToFront();
       await page.waitForFunction(() => window.fixtureVideo.ownerDocument === document);
       check(
@@ -131,6 +245,17 @@ export async function runCaptionedPipChecks({ browser, fixtureDir, check, setSet
           () => !window.fixtureVideo.paused && window.mediaLoads === window.initialMediaLoads,
         ),
       );
+      await page.evaluate(() => window.fixtureVideo.pause());
+      await page.goto(standardPlayerUrl);
+      await page.waitForFunction(() => window.fixtureVideo?.readyState >= 2);
+      await page.click("#play");
+      await other.bringToFront();
+      await page.waitForFunction(() =>
+        documentPictureInPicture.window?.document.querySelector(".pip-play"),
+      );
+      check("automatic PiP: the custom option also opens a video without subtitle tracks", true);
+      await page.bringToFront();
+      await page.waitForFunction(() => window.fixtureVideo.ownerDocument === document);
     } finally {
       await other.close();
     }
@@ -161,18 +286,29 @@ export async function runCaptionedPipChecks({ browser, fixtureDir, check, setSet
 
     await page.evaluate(() => {
       const track = window.fixtureVideo.addTextTrack("subtitles", "Test captions", "en");
-      track.addCue(new VTTCue(0, 5, "HTML text track"));
+      track.addCue(new VTTCue(0, 5, "<i>HTML text track</i>"));
       track.mode = "showing";
       window.fixtureVideo.currentTime = 2;
     });
     await page.hover("video");
     await hoverPip.click();
+    await page.waitForFunction(() => {
+      const doc = documentPictureInPicture.window?.document;
+      return (
+        doc?.querySelector("video") === window.fixtureVideo &&
+        doc.querySelector("#imd-pip-captions i")?.textContent === "HTML text track"
+      );
+    });
+    check("captioned PiP: an active HTML subtitle track follows the video", true);
+    await page.evaluate(() => {
+      window.fixtureVideo.textTracks[0].mode = "disabled";
+    });
     await page.waitForFunction(
       () =>
-        documentPictureInPicture.window?.document.querySelector("video") === window.fixtureVideo &&
-        window.fixtureVideo.textTracks[0].activeCues[0]?.text === "HTML text track",
+        documentPictureInPicture.window.document.querySelector("#imd-pip-captions").textContent ===
+        "",
     );
-    check("captioned PiP: an active HTML subtitle track follows the video", true);
+    check("captioned PiP: disabling the HTML track clears the caption overlay", true);
     await page.evaluate(() => document.querySelector(".watch-video").remove());
     await page.waitForFunction(
       () => !documentPictureInPicture.window && !window.fixtureVideo.isConnected,

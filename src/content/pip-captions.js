@@ -12,28 +12,75 @@ export function getNetflixCaptionRoot(video) {
 }
 
 export function hasShowingTextTrack(video) {
-  return Array.from(video.textTracks ?? []).some(
-    ({ kind, mode }) => mode === "showing" && (kind === "subtitles" || kind === "captions"),
-  );
+  return Array.from(video.textTracks ?? []).some(isShowingTextTrack);
 }
 
-export function mirrorNetflixCaptions(root, overlay) {
-  const update = () => {
-    const text = Array.from(root.querySelectorAll(NETFLIX_CAPTION_SELECTOR))
-      .filter((node) => node.checkVisibility({ visibilityProperty: true }))
-      .map((node) => node.innerText.trim())
-      .filter(Boolean)
-      .join("\n");
-    if (overlay.textContent !== text) overlay.textContent = text;
+function isShowingTextTrack({ kind, mode }) {
+  return mode === "showing" && (kind === "subtitles" || kind === "captions");
+}
+
+function readNetflixCaptions(root) {
+  return Array.from(root.querySelectorAll(NETFLIX_CAPTION_SELECTOR))
+    .filter((node) => node.checkVisibility({ visibilityProperty: true }))
+    .map((node) => node.innerText.trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+export function mirrorPipCaptions(video, root, overlay, signal) {
+  const { textTracks } = video;
+  const doc = overlay.ownerDocument;
+  let netflixText = "";
+  const updateTextTracks = () => {
+    if (netflixText) return;
+    const cues = Array.from(textTracks)
+      .filter(isShowingTextTrack)
+      .flatMap((track) => Array.from(track.activeCues ?? []));
+    const fragment = doc.createDocumentFragment();
+    cues.forEach((cue, index) => {
+      if (index) fragment.append(doc.createElement("br"));
+      fragment.append(cue.getCueAsHTML?.() ?? cue.text ?? "");
+    });
+    overlay.replaceChildren(fragment);
   };
-  const observer = new MutationObserver(update);
-  observer.observe(root, {
-    subtree: true,
-    childList: true,
-    characterData: true,
-    attributes: true,
-    attributeFilter: ["class", "style", "hidden"],
-  });
-  update();
-  return () => observer.disconnect();
+
+  for (const track of textTracks) track.addEventListener("cuechange", updateTextTracks, { signal });
+  textTracks.addEventListener("change", updateTextTracks, { signal });
+  textTracks.addEventListener(
+    "addtrack",
+    ({ track }) => {
+      track.addEventListener("cuechange", updateTextTracks, { signal });
+      updateTextTracks();
+    },
+    { signal },
+  );
+  textTracks.addEventListener(
+    "removetrack",
+    ({ track }) => {
+      track.removeEventListener("cuechange", updateTextTracks);
+      updateTextTracks();
+    },
+    { signal },
+  );
+
+  if (root) {
+    const updateNetflix = () => {
+      const text = readNetflixCaptions(root);
+      if (text === netflixText) return;
+      netflixText = text;
+      if (text) overlay.textContent = text;
+      else updateTextTracks();
+    };
+    const observer = new MutationObserver(updateNetflix);
+    observer.observe(root, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["class", "style", "hidden"],
+    });
+    signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+    updateNetflix();
+  }
+  updateTextTracks();
 }
