@@ -15,6 +15,7 @@ import { join, resolve } from "node:path";
 import { findChrome, createFixtures, buildHtml, startServer } from "./browser-fixtures.mjs";
 import { runVideoChecks } from "./browser-video.mjs";
 import { runImageChecks } from "./browser-images.mjs";
+import { runCaptionedPipChecks } from "./browser-pip.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");
@@ -133,6 +134,11 @@ async function main() {
       worker.evaluate(async (patch) => {
         await chrome.storage.sync.set(patch);
       }, values);
+    if (process.argv.includes("--pip-only")) {
+      await runCaptionedPipChecks({ browser, fixtureDir, check, setSettings });
+      if (results.some((result) => !result.ok)) process.exitCode = 1;
+      return;
+    }
     await setSettings({ blacklistedDomains: [], showSaveAs: false });
 
     const page = await browser.newPage();
@@ -485,6 +491,8 @@ async function main() {
       clearDownloads,
       waitNewDownload,
     });
+
+    await runCaptionedPipChecks({ browser, fixtureDir, check, setSettings });
 
     // 7. No uncaught page errors during the entire run.
     check("page errors: none", pageErrors.length === 0, pageErrors.join(" | "));

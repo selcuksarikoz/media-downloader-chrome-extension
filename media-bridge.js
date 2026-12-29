@@ -2,6 +2,7 @@ import { initAutoPipBridge } from "./src/bridge/auto-pip.js";
 import { initPopupBlockerBridge } from "./src/bridge/popup-blocker.js";
 import { initInstagramImageCandidateBridge } from "./src/bridge/instagram-image-candidates.js";
 import { initInstagramPostImageBridge } from "./src/bridge/instagram-post-image.js";
+import { findVideoByCaptureId } from "./src/bridge/video-element.js";
 import {
   captureAppendedData,
   disposeIfIdle,
@@ -439,7 +440,7 @@ window.addEventListener(DOWNLOAD_EVENT, (event) => {
   const { url, filename, videoId } = event.detail || {};
   if (!url || !videoId) return;
 
-  const video = document.querySelector(`video[data-imd-capture-id="${CSS.escape(videoId)}"]`);
+  const video = findVideoByCaptureId(videoId);
   if (!video) return;
 
   if (activeJobs.has(videoId)) return;
@@ -493,7 +494,7 @@ window.addEventListener(TRIM_EVENT, (event) => {
   const { url, filename, videoId, startTime } = event.detail || {};
   if (!url || !videoId) return;
 
-  const video = document.querySelector(`video[data-imd-capture-id="${CSS.escape(videoId)}"]`);
+  const video = findVideoByCaptureId(videoId);
   if (!video) return;
 
   if (activeJobs.has(videoId)) return;

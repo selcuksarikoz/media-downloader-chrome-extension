@@ -14,6 +14,7 @@ import {
   visibleMedia,
   contextMenuEl,
   contextMenuMedia,
+  documentPipSession,
   blobJobIntent,
   activeBlobJobIds,
   activeDirectDownloadIds,
@@ -42,6 +43,10 @@ export function setButtonLabel(button, label) {
 
 export function syncActionButtonState(media, btns) {
   if (media.tagName !== "VIDEO") return;
+  if (btns.pipBtn) {
+    btns.pipBtn.hidden =
+      document.pictureInPictureElement === media || documentPipSession?.video === media;
+  }
   const videoId = media.dataset.imdCaptureId;
   const blobIntent = videoId ? blobJobIntent.get(videoId) : null;
   const blobBusy = Boolean(videoId && activeBlobJobIds.has(videoId));
@@ -138,6 +143,7 @@ export function refreshMediaActionState(media) {
     if (!downloadBtn) return;
     syncActionButtonState(media, {
       downloadBtn,
+      pipBtn: root.querySelector(".imd-pip-btn"),
       trimBtn: root.querySelector(".imd-trim-btn"),
     });
   });

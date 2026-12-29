@@ -4,9 +4,14 @@ import test from "node:test";
 test("bridge opens the configured video and preserves the page handler", async () => {
   const listeners = new Map();
   const handlers = new Map();
+  let captionRequest;
   const pageWindow = {
     addEventListener(type, handler) {
       listeners.set(type, handler);
+    },
+    dispatchEvent(event) {
+      captionRequest = event;
+      return !event.defaultPrevented;
     },
   };
   pageWindow.top = pageWindow;
@@ -70,6 +75,21 @@ test("bridge opens the configured video and preserves the page handler", async (
   await Promise.resolve();
   assert.equal(pageHandlerCount, 0);
   assert.equal(requestCount, 2);
+
+  pageWindow.documentPictureInPicture = {};
+  handlers.get("enterpictureinpicture")({ reason: "contentoccluded" });
+  assert.equal(captionRequest.type, "imd:auto-pip-captions");
+  assert.deepEqual(captionRequest.detail, { videoId: "video-1", automatic: true });
+  assert.equal(requestCount, 3);
+
+  const dispatch = pageWindow.dispatchEvent.bind(pageWindow);
+  pageWindow.dispatchEvent = (event) => {
+    event.preventDefault();
+    return dispatch(event);
+  };
+  handlers.get("enterpictureinpicture")({ reason: "contentoccluded" });
+  assert.equal(captionRequest.defaultPrevented, true);
+  assert.equal(requestCount, 3);
 
   handlers.get("enterpictureinpicture")({ reason: "userinitiated" });
   assert.equal(pageHandlerCount, 1);

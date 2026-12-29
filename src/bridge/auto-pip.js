@@ -6,7 +6,7 @@ import {
   setAutoPipBridgeVideoId,
   setAutoPipPageHandler,
 } from "./auto-pip-state.js";
-import { AUTO_PIP_CONFIG_EVENT } from "../shared/events.js";
+import { AUTO_PIP_CAPTIONS_EVENT, AUTO_PIP_CONFIG_EVENT } from "../shared/events.js";
 
 function findConfiguredVideo(videoId) {
   if (!videoId) return null;
@@ -41,11 +41,23 @@ export function initAutoPipBridge() {
   const nativeSetActionHandler = mediaSession.setActionHandler.bind(mediaSession);
   const autoPipHandler = (details) => {
     const video = findConfiguredVideo(autoPipBridgeVideoId);
+    const automatic = details?.reason === "contentoccluded";
     if (
       autoPipBridgeEnabled &&
-      canEnterPictureInPicture(video) &&
-      details?.reason === "contentoccluded"
+      (automatic || !autoPipPageHandler) &&
+      canEnterPictureInPicture(video)
     ) {
+      if (
+        window.documentPictureInPicture &&
+        !window.dispatchEvent(
+          new CustomEvent(AUTO_PIP_CAPTIONS_EVENT, {
+            cancelable: true,
+            detail: { videoId: autoPipBridgeVideoId, automatic },
+          }),
+        )
+      ) {
+        return;
+      }
       try {
         video.requestPictureInPicture().catch(() => {});
       } catch {}
@@ -55,10 +67,6 @@ export function initAutoPipBridge() {
       autoPipPageHandler.call(mediaSession, details);
       return;
     }
-    if (!autoPipBridgeEnabled || !canEnterPictureInPicture(video)) return;
-    try {
-      video.requestPictureInPicture().catch(() => {});
-    } catch {}
   };
 
   const applyHandler = () => {

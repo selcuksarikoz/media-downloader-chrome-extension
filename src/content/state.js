@@ -14,6 +14,8 @@ export const activeBlobJobIds = new Set();
 export const activeDirectDownloadIds = new Set();
 export const pendingVideoActionIds = new Set();
 export const pipState = new WeakMap();
+export let documentPipSession = null;
+export let documentPipRequest = null;
 export let autoPipVideo = null;
 export let autoPipOwned = false;
 export let autoPipRequest = null;
@@ -147,6 +149,12 @@ export function setAutoPipOwned(value) {
 }
 export function setAutoPipRequest(promise) {
   autoPipRequest = promise;
+}
+export function setDocumentPipSession(session) {
+  documentPipSession = session;
+}
+export function setDocumentPipRequest(request) {
+  documentPipRequest = request;
 }
 export function setAutoPipConfiguredVideo(video) {
   autoPipConfiguredVideo = video;

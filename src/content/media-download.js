@@ -294,24 +294,3 @@ function streamPageVideo(video, url) {
 function streamBlobVideo(video, url) {
   startStreamedDownload(video, url, getSuggestedVideoName(video), BLOB_DOWNLOAD_EVENT);
 }
-
-/** Toggle Picture-in-Picture mode for a video element. */
-export function togglePictureInPicture(video) {
-  if (document.pictureInPictureElement === video) {
-    document
-      .exitPictureInPicture()
-      .then(() => showToast("Picture-in-Picture closed."))
-      .catch((error) => {
-        console.error(error);
-        showToast("Failed to close Picture-in-Picture.");
-      });
-  } else {
-    video
-      .requestPictureInPicture()
-      .then(() => showToast("Picture-in-Picture enabled."))
-      .catch((error) => {
-        console.error(error);
-        showToast("Picture-in-Picture is not available.");
-      });
-  }
-}

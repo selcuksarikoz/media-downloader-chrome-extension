@@ -5,6 +5,7 @@ import {
   mediaControls,
   trackedMedia,
   capturedVideos,
+  documentPipSession,
   pipState,
   mediaHoverListeners,
   visibleMedia,
@@ -19,6 +20,7 @@ import {
   isolateActionGroupEvents,
   showActionGroup,
   setButtonLabel,
+  refreshMediaActionState,
 } from "./action-ui.js";
 import { computeActionGroupPosition } from "./action-position.js";
 import { getMediaHoverTargets } from "./action-visibility.js";
@@ -31,7 +33,8 @@ import {
   getInstagramReelLink,
   getAssociatedVideoPlayer,
 } from "./instagram.js";
-import { downloadMedia, previewMedia, togglePictureInPicture } from "./media-download.js";
+import { downloadMedia, previewMedia } from "./media-download.js";
+import { togglePictureInPicture } from "./video-pip.js";
 import { triggerTrim } from "./video-trim.js";
 import { captureVideoFrame } from "./capture-core.js";
 import { copyImageToClipboard, copyVideoFrameToClipboard } from "./clipboard.js";
@@ -123,7 +126,7 @@ function isValidMedia(media) {
 }
 
 export function processMedia(media) {
-  if (!extensionActive || !media.isConnected) return;
+  if (!extensionActive || !media.isConnected || media.ownerDocument !== document) return;
   const isImage = media.tagName === "IMG";
   const isLoaded = isImage ? media.complete : true;
   if (!isLoaded) {
@@ -153,6 +156,13 @@ export function processMedia(media) {
   trackedMedia.set(media, isImage ? "image" : "video");
 
   if (isImage) attachMediaSizeBadge(media);
+
+  if (!isImage && document.pictureInPictureEnabled) {
+    const syncPipButton = () => refreshMediaActionState(media);
+    media.addEventListener("enterpictureinpicture", syncPipButton);
+    media.addEventListener("leavepictureinpicture", syncPipButton);
+    pipState.set(media, syncPipButton);
+  }
 
   if (settings.useContextMenu) return;
 
@@ -196,19 +206,6 @@ export function processMedia(media) {
 
   actionGroup.addEventListener("mouseenter", showButtons);
   actionGroup.addEventListener("mouseleave", scheduleHide);
-
-  if (btns.pipBtn) {
-    const onEnterPip = () => {
-      btns.pipBtn.hidden = true;
-    };
-    const onLeavePip = () => {
-      btns.pipBtn.hidden = false;
-    };
-    media.addEventListener("enterpictureinpicture", onEnterPip);
-    media.addEventListener("leavepictureinpicture", onLeavePip);
-    pipState.set(media, { onEnterPip, onLeavePip });
-    if (document.pictureInPictureElement === media) btns.pipBtn.hidden = true;
-  }
 
   attachActionGroup(actionGroup);
   mediaControls.set(media, actionGroup);
@@ -293,10 +290,10 @@ export function cleanupMedia(media) {
     capturedVideos.delete(media.dataset.imdCaptureId);
     popupVideoStatuses.delete(media.dataset.imdCaptureId);
   }
-  const pipListeners = pipState.get(media);
-  if (pipListeners) {
-    media.removeEventListener("enterpictureinpicture", pipListeners.onEnterPip);
-    media.removeEventListener("leavepictureinpicture", pipListeners.onLeavePip);
+  const syncPipButton = pipState.get(media);
+  if (syncPipButton) {
+    media.removeEventListener("enterpictureinpicture", syncPipButton);
+    media.removeEventListener("leavepictureinpicture", syncPipButton);
     pipState.delete(media);
   }
   const hoverData = mediaHoverListeners.get(media);
@@ -323,6 +320,7 @@ export function cleanupMedia(media) {
 export function trackMedia(media) {
   if (!extensionActive) return;
   if (media.closest(".imd-lightbox-overlay")) return;
+  if (trackedMedia.has(media) && !media.dataset.imdProcessed) cleanupMedia(media);
   media.dataset.imdMediaType = media.tagName === "VIDEO" ? "video" : "image";
   if (media.tagName === "VIDEO") {
     media.controls = settings.showVideoControls;
@@ -339,8 +337,11 @@ export function processAllMedia() {
 }
 
 export function rebuildAllMedia() {
-  document.querySelectorAll("img, video").forEach((media) => {
-    if (mediaControls.has(media) || trackedMedia.has(media)) cleanupMedia(media);
+  trackedMedia.forEach((_type, media) => {
+    // The existing group and popup entry stay associated with the original
+    // element while it is in the PiP window, then rebuild on return.
+    if (media !== documentPipSession?.video) cleanupMedia(media);
+    else delete media.dataset.imdProcessed;
   });
   processAllMedia();
 }
@@ -349,6 +350,9 @@ export function startObserver() {
   if (mediaMutationObserver) return;
   const observer = new MutationObserver((mutations) => {
     const removedMedia = new Set();
+    if (documentPipSession && !documentPipSession.placeholder.isConnected) {
+      removedMedia.add(documentPipSession.video);
+    }
     let dialogChanged = false;
     mutations.forEach((mutation) => {
       mutation.addedNodes.forEach((node) => {
@@ -382,6 +386,9 @@ export function startObserver() {
 }
 
 export function updateVideoControls() {
+  if (documentPipSession?.video && extensionActive) {
+    documentPipSession.video.controls = settings.showVideoControls;
+  }
   document.querySelectorAll("video").forEach((video) => {
     video.controls = settings.showVideoControls;
     applyStoryVideoFix(video);

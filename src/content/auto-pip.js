@@ -10,6 +10,8 @@ import {
   autoPipMarkedVideoWasDisabled,
   autoPipMutationObserver,
   autoPipResizeObserver,
+  documentPipRequest,
+  documentPipSession,
   settings,
   setAutoPipRequest,
   setAutoPipVideo,
@@ -23,6 +25,8 @@ import {
 } from "./state.js";
 import { createCaptureId } from "./utils.js";
 import { AUTO_PIP_CONFIG_EVENT } from "./constants.js";
+import { AUTO_PIP_CAPTIONS_EVENT } from "../shared/events.js";
+import { requestCaptionedPip } from "./document-pip.js";
 
 const MIN_READY_STATE = 2;
 const AUTO_PIP_MIN_WIDTH = 470;
@@ -179,16 +183,39 @@ export function refreshAutoPictureInPictureCandidate() {
     dispatchBridgeConfig(false);
     return null;
   }
+  if (documentPipSession) return documentPipSession.video;
   const video = chooseCandidate();
   setConfiguredVideo(video);
   return video;
 }
 
 async function enterAutoPictureInPicture() {
-  if (document.pictureInPictureElement || autoPipRequest) return;
+  if (
+    document.pictureInPictureElement ||
+    window.documentPictureInPicture?.window ||
+    documentPipRequest ||
+    autoPipRequest
+  ) {
+    return;
+  }
   const video = refreshAutoPictureInPictureCandidate();
   if (!video || typeof video.requestPictureInPicture !== "function") return;
+  if (navigator.userActivation?.isActive) {
+    const captioned = requestCaptionedPip(video, { automatic: true });
+    if (captioned) {
+      try {
+        await captioned;
+        return;
+      } catch {
+        if (document.visibilityState !== "hidden" || !settings.autoPictureInPicture) return;
+      }
+    }
+  }
 
+  await enterNativeAutoPictureInPicture(video);
+}
+
+async function enterNativeAutoPictureInPicture(video) {
   let request = null;
   try {
     request = video.requestPictureInPicture();
@@ -210,6 +237,7 @@ async function enterAutoPictureInPicture() {
 }
 
 async function exitOwnedAutoPictureInPicture() {
+  if (documentPipSession?.automatic) documentPipSession.close();
   if (!autoPipOwned) {
     setAutoPipVideo(null);
     return;
@@ -236,6 +264,29 @@ async function exitOwnedAutoPictureInPicture() {
       await target.play();
     } catch {}
   }
+}
+
+function onCaptionedPipRequest(event) {
+  if (!settings.autoPictureInPicture || typeof event.detail?.automatic !== "boolean") return;
+  const { videoId, automatic } = event.detail;
+  const video = autoPipConfiguredVideo;
+  if (!videoId || video?.dataset.imdCaptureId !== videoId) return;
+  if (documentPipRequest || documentPipSession) {
+    event.preventDefault();
+    return;
+  }
+  if (automatic && document.visibilityState !== "hidden") return;
+  const request = requestCaptionedPip(video, { automatic });
+  if (!request) return;
+  event.preventDefault();
+  request.catch(() => {
+    if (!settings.autoPictureInPicture || !isAutoPipCandidate(video)) return;
+    if (automatic && document.visibilityState === "hidden") {
+      enterNativeAutoPictureInPicture(video);
+    } else if (!automatic) {
+      video.requestPictureInPicture().catch(() => {});
+    }
+  });
 }
 
 async function onVisibilityChange() {
@@ -271,6 +322,7 @@ export function applyAutoPictureInPictureSetting() {
 export function initAutoPictureInPicture() {
   if (autoPipInitialized || !isTopFrame()) return;
   setAutoPipInitialized(true);
+  window.addEventListener(AUTO_PIP_CAPTIONS_EVENT, onCaptionedPipRequest);
   document.addEventListener("visibilitychange", onVisibilityChange);
   document.addEventListener("play", onPlaybackStarted, true);
   document.addEventListener("playing", onPlaybackStarted, true);

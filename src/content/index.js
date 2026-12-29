@@ -3,6 +3,7 @@ import {
   extensionActive,
   setExtensionActive,
   mediaMutationObserver,
+  documentPipSession,
   setMediaMutationObserver,
   setSettings,
 } from "./state.js";
@@ -102,9 +103,8 @@ function applyDomainAccess() {
   closeContextMenu();
   setMediaMutationObserver(null);
   applyAutoPictureInPictureSetting();
-  document.querySelectorAll("img, video").forEach((media) => {
-    cleanupMedia(media);
-  });
+  document.querySelectorAll("img, video").forEach(cleanupMedia);
+  if (documentPipSession) cleanupMedia(documentPipSession.video);
 }
 
 if (document.readyState === "loading") {
