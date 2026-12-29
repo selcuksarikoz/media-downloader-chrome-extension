@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "MediaDock – Video & Image Downloader",
   "short_name": "MediaDock",
-  "version": "1.15.1",
+  "version": "1.16.0",
   "description": "Pop any video into Picture-in-Picture, and download, trim, crop, copy, or capture frames from images and videos in one click.",
   "permissions": [
     "storage",
