@@ -41,7 +41,14 @@ export async function runFrameStripChecks({
   await assertTimes(["00:02.000"]);
   check("frame strip: opening a new strip captures the current frame immediately", true);
   await seek(1);
-  await page.locator(".imd-strip-add").click();
+  // The bottom-centered strip can cover the middle of this video.
+  const exposedPoint = async () => {
+    const { box } = await elementCenter(videoSelector);
+    return { x: box.x + 12, y: box.y + 12 };
+  };
+  const exposed = await exposedPoint();
+  await page.mouse.move(exposed.x, exposed.y);
+  await page.locator(".imd-action-group.imd-show .imd-frame-strip-btn").click();
   await assertTimes(["00:01.000", "00:02.000"]);
   await seek(3);
   await page.locator(".imd-strip-add").click();
@@ -98,14 +105,29 @@ export async function runFrameStripChecks({
     "frame strip: the exported image clips individual frames to rounded corners",
     roundedFrames,
   );
+  const thumbnailUrls = () =>
+    page.$$eval(".imd-strip-frames img", (images) => images.map((image) => image.src));
+  const areRevoked = (urls) =>
+    page.evaluate(async (urls) => {
+      const results = await Promise.allSettled(urls.map((url) => fetch(url)));
+      return urls.length > 0 && results.every((result) => result.status === "rejected");
+    }, urls);
+  const urls = await thumbnailUrls();
   await closeStrip();
+  check("frame strip: closing releases every thumbnail URL", await areRevoked(urls));
   await setSettings({ useContextMenu: true });
   await page.waitForFunction(() => !document.querySelector(".imd-action-group"));
-  const { x, y } = await elementCenter(videoSelector);
+  const { x, y } = await exposedPoint();
   await page.mouse.click(x, y, { button: "right" });
   await page.locator(".imd-context-menu-open .imd-frame-strip-btn").click();
-  await assertTimes(["00:01.000", "00:03.000"]);
-  check("frame strip: the context menu reopens the same strip", true);
+  await assertTimes(["00:01.000", "00:03.000", "00:03.000"]);
+  await seek(2.5);
+  await page.mouse.click(x, y, { button: "right" });
+  await page.locator(".imd-context-menu-open .imd-frame-strip-btn").click();
+  await assertTimes(["00:01.000", "00:02.500", "00:03.000", "00:03.000"]);
+  check("frame strip: each context menu click adds one frame, including on reopen", true);
+  await page.locator('[aria-label="Remove frame at 00:02.500"]').click();
+  await page.locator('[aria-label="Remove frame at 00:03.000"]').click();
   await closeStrip();
 
   const shortcuts = await worker.evaluate(() => chrome.commands.getAll());
@@ -170,15 +192,63 @@ export async function runFrameStripChecks({
     (await runShortcutAction("captureFrameShortcut"))?.ok,
   );
   await assertTimes(["00:01.000", "00:03.000", "00:03.500", "00:04.000", "00:04.500"]);
+  const cardInView = (position) =>
+    page.$eval(
+      ".imd-strip-frames",
+      (list, position) => {
+        const card = list.children[position].getBoundingClientRect();
+        const bounds = list.getBoundingClientRect();
+        return (
+          list.scrollWidth > list.clientWidth &&
+          card.left >= bounds.left - 1 &&
+          card.right <= bounds.right + 1
+        );
+      },
+      position,
+    );
+  check(
+    "frame strip: adding a later frame scrolls the overflowing list to the right",
+    await cardInView(4),
+  );
+  await seek(0.5);
+  await page.locator(".imd-strip-add").click();
+  await assertTimes(["00:00.500", "00:01.000", "00:03.000", "00:03.500", "00:04.000", "00:04.500"]);
+  check("frame strip: adding an earlier frame reveals it in timestamp order", await cardInView(0));
   await page.$eval(videoSelector, (video) => video.remove());
   await page.waitForFunction(() => !document.querySelector(".imd-frame-strip"));
   check("frame strip: removal of the video closes its panel", true);
   await seek(1.75, "#blob-video");
-  const blobVideo = await elementCenter("#blob-video");
-  await page.mouse.move(blobVideo.x, blobVideo.y);
+  const openBlobStrip = async () => {
+    const point = await elementCenter("#blob-video");
+    await page.mouse.move(point.x, point.y);
+    return runShortcutAction("openFrameStripShortcut");
+  };
   check(
     "frame strip shortcut: opening a new strip captures its first frame",
-    (await runShortcutAction("openFrameStripShortcut"))?.ok,
+    (await openBlobStrip())?.ok,
   );
   await assertTimes(["00:01.750"]);
+  for (let i = 0; i < 3; i++) {
+    const previousUrls = await thumbnailUrls();
+    await closeStrip();
+    if (!(await areRevoked(previousUrls)))
+      throw new Error("Closed strip still owns a thumbnail URL");
+    await openBlobStrip();
+    await assertTimes(Array(i + 2).fill("00:01.750"));
+  }
+  await closeStrip();
+  await page.$eval("#blob-video", async (video) => {
+    const loaded = new Promise((resolve) =>
+      video.addEventListener("loadeddata", resolve, { once: true }),
+    );
+    video.load();
+    await loaded;
+  });
+  await seek(2, "#blob-video");
+  await openBlobStrip();
+  await assertTimes(["00:02.000"]);
+  check(
+    "frame strip: repeated closes release URLs and reloading a closed video discards old frames",
+    true,
+  );
 }

@@ -72,7 +72,7 @@ export function initFrameShortcutMessages() {
       return;
     }
     const capture = frameStripPanel?.video === video ? addFrameToStrip : showCurrentVideoFrame;
-    const action = opensStrip ? openFrameStrip(video, { alwaysCapture: true }) : capture(video);
+    const action = opensStrip ? openFrameStrip(video) : capture(video);
     action
       .then((ok) => sendResponse(ok ? { ok: true } : { ok: false }))
       .catch((error) => {

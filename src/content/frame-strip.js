@@ -27,8 +27,8 @@ function syncPanel(panel) {
   });
 }
 
-function renderPanel(panel) {
-  panel.view.render(panel.session.frames);
+function renderPanel(panel, addedFrame) {
+  panel.view.render(panel.session.frames, addedFrame);
   syncPanel(panel);
   scheduleReposition();
 }
@@ -42,16 +42,18 @@ export function closeFrameStrip(video) {
   scheduleReposition();
 }
 
+function onVideoEmptied(event) {
+  discardFrameStrip(event.currentTarget);
+}
+
 export function discardFrameStrip(video) {
+  video.removeEventListener("emptied", onVideoEmptied);
   frameStripSessions.delete(video);
   closeFrameStrip(video);
 }
 
-export async function openFrameStrip(video, { alwaysCapture = false } = {}) {
-  const previous = frameStripPanel;
-  const panel = showFrameStrip(video);
-  if (!panel) return false;
-  if (!alwaysCapture && (panel === previous || panel.session.frames.length)) return true;
+export async function openFrameStrip(video) {
+  if (!showFrameStrip(video)) return false;
   return addFrameToStrip(video);
 }
 
@@ -69,6 +71,8 @@ function showFrameStrip(video) {
   if (session?.source !== source) {
     session = { source, frames: [], saving: false };
     frameStripSessions.set(video, session);
+    // Closed strips keep their frames until this media resource is unloaded.
+    video.addEventListener("emptied", onVideoEmptied);
   }
 
   const controller = new AbortController();
@@ -86,8 +90,6 @@ function showFrameStrip(video) {
   });
   const panel = { video, session, view, controller };
   setFrameStripPanel(panel);
-  const { signal } = controller;
-  video.addEventListener("emptied", () => discardFrameStrip(video), { signal });
   document.body.append(view.element);
   view.element.showPopover?.();
   renderPanel(panel);
@@ -122,9 +124,10 @@ export async function addFrameToStrip(video) {
     ) {
       return false;
     }
-    session.frames.push({ blob, time });
+    const frame = { blob, time };
+    session.frames.push(frame);
     session.frames.sort((a, b) => a.time - b.time);
-    if (frameStripPanel?.session === session) renderPanel(frameStripPanel);
+    if (frameStripPanel?.session === session) renderPanel(frameStripPanel, frame);
     return true;
   } finally {
     pendingFrameCaptures.delete(video);

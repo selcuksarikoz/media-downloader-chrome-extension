@@ -270,7 +270,8 @@ export function attachMediaActionHandlers(media, btns) {
 }
 
 export function cleanupMedia(media) {
-  if (!media.isConnected && media.tagName === "VIDEO") discardFrameStrip(media);
+  if ((!extensionActive || !media.isConnected) && media.tagName === "VIDEO")
+    discardFrameStrip(media);
   detachMediaSizeBadge(media);
   const group = mediaControls.get(media);
   if (group) group.remove();
@@ -307,7 +308,7 @@ export function cleanupMedia(media) {
 
 export function trackMedia(media) {
   if (!extensionActive) return;
-  if (media.closest(".imd-lightbox-overlay")) return;
+  if (media.closest(".imd-lightbox-overlay, .imd-frame-strip")) return;
   if (trackedMedia.has(media) && !media.dataset.imdProcessed) cleanupMedia(media);
   media.dataset.imdMediaType = media.tagName === "VIDEO" ? "video" : "image";
   if (media.tagName === "VIDEO") {

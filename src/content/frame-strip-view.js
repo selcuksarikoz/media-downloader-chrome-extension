@@ -67,7 +67,7 @@ export function createFrameStripView({ onAdd, onSave, onRemove, onClose, signal 
     },
     { signal },
   );
-  const render = (frames) => {
+  const render = (frames, addedFrame) => {
     count.textContent = `${frames.length} ${frames.length === 1 ? "frame" : "frames"}`;
     for (const [frame, url] of urls) {
       if (frames.includes(frame)) continue;
@@ -96,6 +96,15 @@ export function createFrameStripView({ onAdd, onSave, onRemove, onClose, signal 
         return item;
       }),
     );
+    if (addedFrame) {
+      const card = list.children[frames.indexOf(addedFrame)];
+      card.scrollIntoView({
+        block: "nearest",
+        inline: "nearest",
+        container: "nearest",
+        behavior: "instant",
+      });
+    }
   };
   const sync = ({ capturing, saving, full, empty: noFrames }) => {
     add.disabled = capturing || saving || full;

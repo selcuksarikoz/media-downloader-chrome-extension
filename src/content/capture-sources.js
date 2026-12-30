@@ -82,7 +82,7 @@ export async function captureFrameFromMediaProbe(
     });
     return blob;
   } finally {
-    setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+    URL.revokeObjectURL(blobUrl);
   }
 }
 
