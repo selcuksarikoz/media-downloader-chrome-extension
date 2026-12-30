@@ -72,6 +72,7 @@ async function probeNetwork(url) {
   const length = parseContentLength(response.headers.get("Content-Length"));
   return {
     blocked,
+    ...(response.ok && MEDIA_CONTENT_TYPE.test(contentType) ? { contentType } : {}),
     fetchable: length === 0 || length <= MAX_BLOB_DOWNLOAD_BYTES,
   };
 }

@@ -42,3 +42,47 @@ export function buildBrowserDownloadOptions({
 
   return options;
 }
+
+const MEDIA_EXTENSIONS = new Map([
+  ["image/jpeg", "jpg"],
+  ["image/png", "png"],
+  ["image/webp", "webp"],
+  ["image/avif", "avif"],
+  ["image/gif", "gif"],
+  ["image/svg+xml", "svg"],
+  ["image/bmp", "bmp"],
+  ["image/tiff", "tif"],
+  ["image/x-icon", "ico"],
+  ["video/webm", "webm"],
+  ["video/mp4", "mp4"],
+  ["video/quicktime", "mov"],
+  ["video/ogg", "ogv"],
+  ["video/x-matroska", "mkv"],
+  ["video/mpeg", "mpeg"],
+]);
+
+export function getFilenameFromUrl(url, mediaType = "image", contentType = "") {
+  const mime = contentType.split(";")[0].trim().toLowerCase();
+  const fallbackExtension =
+    (mime.startsWith(mediaType + "/") && MEDIA_EXTENSIONS.get(mime)) ||
+    (mediaType === "video" ? "mp4" : "jpg");
+  const fallbackName = () => `${mediaType}-${Date.now()}.${fallbackExtension}`;
+
+  if (url.startsWith("data:")) {
+    const mime = url.match(/data:([^;]*);/);
+    const extension = mime ? mime[1].split("/")[1] : fallbackExtension;
+    return `${mediaType}-${Date.now()}.${extension}`;
+  }
+
+  try {
+    const pathname = new URL(url).pathname;
+    let name = pathname.slice(pathname.lastIndexOf("/") + 1);
+    if (!name) return fallbackName();
+    name = decodeURIComponent(name);
+    name = name.replace(/[^a-zA-Z0-9.\-_]/g, "_");
+    if (!name.includes(".")) name += `.${fallbackExtension}`;
+    return name;
+  } catch {
+    return fallbackName();
+  }
+}

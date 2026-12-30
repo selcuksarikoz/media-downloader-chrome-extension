@@ -1,7 +1,10 @@
 import { handleBlobStoreAction } from "./src/background/blob-store-actions.js";
-import { buildBrowserDownloadOptions } from "./src/background/download-options.js";
 import {
-  canFetchWithReferrer,
+  buildBrowserDownloadOptions,
+  getFilenameFromUrl,
+  hasUrlBasename,
+} from "./src/background/download-options.js";
+import {
   fetchMediaWithReferrer,
   fetchWithReferer,
   probeHotlinkProtection,
@@ -717,8 +720,6 @@ function startBrowserDownload(download, tabId, videoId) {
  * Downloads even when the browser's own "Ask where to save" setting is on.
  */
 async function downloadBlobMedia(url, filename, saveAs, tabId, videoId, hasFolder) {
-  const probe = await probeHotlinkProtection(url);
-  if (!probe.blocked || !probe.fetchable) return null;
   const blob = await fetchMediaWithReferrer(url);
   if (!hasFolder) {
     const { url: dataUrl } = await blobToDataUrl(blob);
@@ -745,7 +746,8 @@ async function downloadMedia({ url, folder, saveAs, mediaType, videoId }, tabId)
   if (typeof url !== "string" || !url) {
     throw new TypeError("Download URL must be a non-empty string.");
   }
-  let filename = getFilenameFromUrl(url, mediaType);
+  const probe = await probeHotlinkProtection(url);
+  let filename = getFilenameFromUrl(url, mediaType, probe.contentType);
   let hasFolder = false;
 
   if (typeof folder === "string") {
@@ -757,21 +759,15 @@ async function downloadMedia({ url, folder, saveAs, mediaType, videoId }, tabId)
     }
   }
 
-  if (canFetchWithReferrer(url)) {
+  if (probe.blocked && probe.fetchable) {
     try {
-      const downloadId = await downloadBlobMedia(url, filename, saveAs, tabId, videoId, hasFolder);
-      if (downloadId !== null) return downloadId;
+      return await downloadBlobMedia(url, filename, saveAs, tabId, videoId, hasFolder);
     } catch (error) {
       console.warn("[Media Downloader] Referrer download failed, using a direct download:", error);
     }
   }
 
-  // Never pass `filename` for direct HTTP(S) downloads unless a subfolder is
-  // explicitly configured. Even for query-based URLs without a path basename,
-  // Chromium derives the name from Content-Disposition or MIME type, whereas
-  // passing `filename` forces the Save As dialog back to Downloads.
-  const isHttp = /^https?:\/\//i.test(url);
-  const downloadFilename = hasFolder || !isHttp ? filename : undefined;
+  const downloadFilename = hasFolder || !hasUrlBasename(url) ? filename : undefined;
   return startBrowserDownload({ url, filename: downloadFilename, saveAs }, tabId, videoId);
 }
 
@@ -953,29 +949,6 @@ function downloadPreparedUrl({ url, filename, folder, saveAs }, tabId, offscreen
       },
     );
   });
-}
-
-function getFilenameFromUrl(url, mediaType = "image") {
-  const fallbackExtension = mediaType === "video" ? "mp4" : "jpg";
-  const fallbackName = () => `${mediaType}-${Date.now()}.${fallbackExtension}`;
-
-  if (url.startsWith("data:")) {
-    const mime = url.match(/data:([^;]*);/);
-    const extension = mime ? mime[1].split("/")[1] : fallbackExtension;
-    return `${mediaType}-${Date.now()}.${extension}`;
-  }
-
-  try {
-    const pathname = new URL(url).pathname;
-    let name = pathname.slice(pathname.lastIndexOf("/") + 1);
-    if (!name) return fallbackName();
-    name = decodeURIComponent(name);
-    name = name.replace(/[^a-zA-Z0-9.\-_]/g, "_");
-    if (!name.includes(".")) name += `.${fallbackExtension}`;
-    return name;
-  } catch {
-    return fallbackName();
-  }
 }
 
 // ---------------------------------------------------------------------------

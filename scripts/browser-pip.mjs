@@ -103,7 +103,14 @@ export async function runCaptionedPipChecks({
         const showsPosition = timeline.valueAsNumber === 2;
         timeline.value = "1.5";
         timeline.dispatchEvent(new Event("input"));
-        return showsPosition && timeline.disabled && window.fixtureVideo.currentTime === 2;
+        pip.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+        return (
+          showsPosition &&
+          timeline.disabled &&
+          pip.querySelector(".pip-forward").disabled &&
+          pip.querySelector(".pip-rewind").disabled &&
+          window.fixtureVideo.currentTime === 2
+        );
       }),
     );
     await page.evaluate(() => {
@@ -308,6 +315,10 @@ export async function runCaptionedPipChecks({
     );
 
     await page.evaluate(() => {
+      window.trackActions = [];
+      navigator.mediaSession.setActionHandler("nexttrack", ({ action }) =>
+        window.trackActions.push(action),
+      );
       const track = window.fixtureVideo.addTextTrack("subtitles", "Test captions", "en");
       track.addCue(new VTTCue(0, 5, "<i>HTML text track</i>"));
       track.mode = "showing";
@@ -334,6 +345,60 @@ export async function runCaptionedPipChecks({
     });
     await page.waitForFunction(() => Math.abs(window.fixtureVideo.currentTime - 1.5) < 0.05);
     check("standard site custom PiP: slider input still seeks", true);
+    check(
+      "custom PiP: track actions follow the site's registered handlers",
+      await page.evaluate(() => {
+        const pip = documentPictureInPicture.window.document;
+        const next = pip.querySelector(".pip-next");
+        const previous = pip.querySelector(".pip-previous");
+        if (next.hidden || !previous.hidden) return false;
+        next.click();
+        navigator.mediaSession.setActionHandler("previoustrack", ({ action }) =>
+          window.trackActions.push(action),
+        );
+        previous.click();
+        navigator.mediaSession.setActionHandler("nexttrack", null);
+        return (
+          next.hidden &&
+          !previous.hidden &&
+          window.trackActions.join(",") === "nexttrack,previoustrack"
+        );
+      }),
+    );
+    check(
+      "custom PiP: visible buttons have equal spacing",
+      await page.evaluate(() => {
+        const pip = documentPictureInPicture.window.document;
+        const buttons = [...pip.querySelectorAll(".pip-controls-row button:not([hidden])")];
+        const rects = buttons.map((button) => button.getBoundingClientRect());
+        const gap = rects[1].left - rects[0].right;
+        return gap > 0 && rects.slice(1).every((rect, i) => rect.left - rects[i].right === gap);
+      }),
+    );
+    check(
+      "custom PiP: buttons and arrows seek five seconds within the available range",
+      await page.evaluate(() => {
+        const video = window.fixtureVideo;
+        video.loop = false;
+        const pip = documentPictureInPicture.window.document;
+        const start = video.seekable.start(0);
+        const end = video.seekable.end(video.seekable.length - 1);
+        const at = (time) => Math.abs(video.currentTime - time) < 0.05;
+        pip.querySelector(".pip-forward").click();
+        if (!at(Math.min(6.5, end))) return false;
+        pip.querySelector(".pip-rewind").click();
+        if (!at(Math.max(start, Math.min(6.5, end) - 5))) return false;
+        const originalTime = video.currentTime;
+        const arrow = (key) =>
+          pip
+            .querySelector(".pip-timeline")
+            .dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+        if (arrow("ArrowRight") || !at(Math.min(originalTime + 5, end))) return false;
+        if (arrow("ArrowLeft") || !at(originalTime)) return false;
+        if (arrow("ArrowLeft") || !at(start)) return false;
+        return !arrow("ArrowRight") && at(start + 5) && video.paused;
+      }),
+    );
     await page.evaluate(() => {
       window.fixtureVideo.textTracks[0].mode = "disabled";
     });
