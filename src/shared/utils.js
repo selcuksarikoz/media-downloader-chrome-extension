@@ -101,15 +101,3 @@ export function isTelegramProgressiveUrl(value) {
     return false;
   }
 }
-
-/** Extract a meaningful filename from an Instagram reel/video URL. */
-export function getInstagramVideoFilename(video) {
-  if (!isInstagramPage()) return null;
-  const reelLink = video.closest('a[href*="/reel/"], a[href*="/reels/"], a[href*="/p/"]');
-  if (reelLink) {
-    const href = reelLink.getAttribute("href") || "";
-    const match = href.match(/(?:reel|reels|p)\/([^/]+)/);
-    if (match) return `instagram-reel-${match[1]}.mp4`;
-  }
-  return `instagram-${Date.now()}.mp4`;
-}

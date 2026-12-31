@@ -9,23 +9,21 @@ export {
   isInstagramPage,
   isInstagramDirectVideoUrl,
   isTelegramProgressiveUrl,
-  getInstagramVideoFilename,
 } from "../shared/utils.js";
 
 export function abortError() {
   return new DOMException("Mux canceled.", "AbortError");
 }
 
-export function getSuggestedVideoName(video) {
-  const source = video.currentSrc || video.src;
-  if (source && !source.startsWith("blob:")) {
+export function getSuggestedVideoName(source) {
+  if (/^https?:\/\//i.test(source)) {
     try {
       const pathname = new URL(source, document.baseURI).pathname;
       const filename = decodeURIComponent(pathname.split("/").pop() || "");
       if (filename) return filename.replace(/[^a-zA-Z0-9._-]/g, "_");
     } catch {}
   }
-  return `video-${Date.now()}.mp4`;
+  return getTimestampedVideoName();
 }
 
 export function getTimestampedVideoName(extension = "mp4") {

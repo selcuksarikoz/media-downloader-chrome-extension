@@ -2,10 +2,40 @@ import { triggerAnchorDownload } from "./anchor-download.js";
 
 const jobs = new Map();
 
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  try {
+    triggerAnchorDownload(url, filename);
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+}
+
+navigator.serviceWorker.addEventListener("message", ({ data, ports }) => {
+  if (data?.action !== "saveJobBlob" || !ports[0]) return;
+  try {
+    saveBlob(data.blob, data.filename);
+    ports[0].postMessage({ ok: true });
+  } catch (error) {
+    ports[0].postMessage({ ok: false, error: error.message });
+  } finally {
+    ports[0].close();
+  }
+});
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.target !== "ffmpeg-offscreen") return;
 
   if (message.action === "saveAnchor") {
+    // Take ownership before the originating mux worker releases its URL.
+    if (message.href.startsWith(`blob:${chrome.runtime.getURL("")}`)) {
+      fetch(message.href)
+        .then((response) => response.blob())
+        .then((blob) => saveBlob(blob, message.filename))
+        .then(() => sendResponse({ ok: true }))
+        .catch((error) => sendResponse({ ok: false, error: error.message }));
+      return true;
+    }
     try {
       triggerAnchorDownload(message.href, message.filename);
       sendResponse({ ok: true });

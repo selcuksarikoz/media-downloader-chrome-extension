@@ -1,3 +1,4 @@
+import { saveJobBlob } from "./src/background/save-job-blob.js";
 import { handleBlobStoreAction } from "./src/background/blob-store-actions.js";
 import {
   buildBrowserDownloadOptions,
@@ -43,6 +44,7 @@ clearStaleHeaderRules();
 initFrameCaptureShortcut();
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.target === "ffmpeg-offscreen") return;
   if (message?.target === "background" && message.action === "independentMuxProgress") {
     if (message.tabId) {
       chrome.tabs
@@ -135,21 +137,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ ok: false, error: "Anchor download details are incomplete." });
       return;
     }
-    ensureOffscreenDocument()
-      .then(() =>
-        chrome.runtime.sendMessage({
-          target: "ffmpeg-offscreen",
-          action: "saveAnchor",
-          href: message.href,
-          filename: message.filename,
-        }),
-      )
-      .then((response) => {
-        if (!response?.ok) {
-          throw new Error(response?.error || "Download could not be started.");
-        }
-        sendResponse({ ok: true });
-      })
+    saveOffscreenAnchor(message.href, message.filename)
+      .then(() => sendResponse({ ok: true }))
       .catch((error) => sendResponse({ ok: false, error: error.message }));
     return true;
   }
@@ -191,6 +180,17 @@ async function ensureOffscreenDocument() {
       });
   }
   await creatingOffscreenDocument;
+}
+
+async function saveOffscreenAnchor(href, filename) {
+  await ensureOffscreenDocument();
+  const response = await chrome.runtime.sendMessage({
+    target: "ffmpeg-offscreen",
+    action: "saveAnchor",
+    href,
+    filename,
+  });
+  if (!response?.ok) throw new Error(response?.error || "Download could not be started.");
 }
 
 async function startIndependentMux(message, tabId) {
@@ -400,6 +400,16 @@ async function downloadJob(jobId) {
     filename = replaceExtension(filename, blob.type.includes("webm") ? "webm" : "mp4");
   }
 
+  if (!filename.includes("/") && !meta.saveAs) {
+    try {
+      await ensureOffscreenDocument();
+      await saveJobBlob(blob, filename, chrome.runtime.getURL(OFFSCREEN_DOCUMENT_PATH));
+    } finally {
+      await deleteJob(jobId);
+    }
+    return;
+  }
+
   let url;
   let isObjectUrl = false;
   try {
@@ -487,23 +497,7 @@ chrome.downloads.onChanged.addListener((delta) => {
   const prepared = activePreparedDownloads.get(delta.id);
   if (prepared) {
     activePreparedDownloads.delete(delta.id);
-    if (prepared.offscreenMuxId) {
-      chrome.runtime
-        .sendMessage({
-          target: "ffmpeg-offscreen",
-          action: "releaseIndependentMux",
-          muxId: prepared.offscreenMuxId,
-          url: prepared.url,
-        })
-        .catch(() => {});
-    } else if (prepared.tabId) {
-      chrome.tabs
-        .sendMessage(prepared.tabId, {
-          action: "releaseMuxUrl",
-          url: prepared.url,
-        })
-        .catch(() => {});
-    }
+    releasePreparedDownload(prepared);
   }
   const entry = activeBlobUrls.get(delta.id);
   if (!entry) return;
@@ -513,6 +507,26 @@ chrome.downloads.onChanged.addListener((delta) => {
   }
   if (entry.jobId) deleteJob(entry.jobId).catch(() => {});
 });
+
+function releasePreparedDownload(prepared) {
+  if (prepared.offscreenMuxId) {
+    chrome.runtime
+      .sendMessage({
+        target: "ffmpeg-offscreen",
+        action: "releaseIndependentMux",
+        muxId: prepared.offscreenMuxId,
+        url: prepared.url,
+      })
+      .catch(() => {});
+  } else if (prepared.tabId) {
+    chrome.tabs
+      .sendMessage(prepared.tabId, {
+        action: "releaseMuxUrl",
+        url: prepared.url,
+      })
+      .catch(() => {});
+  }
+}
 
 async function buildBlobFromChunks(jobId) {
   const chunks = await getAllChunks(jobId);
@@ -922,33 +936,24 @@ async function restoreDirectDownloadProgress() {
 
 restoreDirectDownloadProgress();
 
-function downloadPreparedUrl({ url, filename, folder, saveAs }, tabId, offscreenMuxId) {
-  return new Promise((resolve, reject) => {
-    if (typeof url !== "string" || !url) {
-      reject(new TypeError("Prepared download URL must be a non-empty string."));
-      return;
-    }
-    filename = (filename || `video-${Date.now()}.mp4`).replace(/[^a-zA-Z0-9.\-_]/g, "_");
-    if (typeof folder === "string") {
-      folder = folder.trim().replace(/^[/\\]+|[/\\]+$/g, "");
-      if (folder && !hasForbiddenFolder(folder)) {
-        filename = `${folder}/${filename}`;
-        saveAs = false;
-      }
-    }
-    chrome.downloads.download(
-      buildBrowserDownloadOptions({ url, filename, saveAs }),
-      (downloadId) => {
-        if (chrome.runtime.lastError) {
-          reject(new Error(chrome.runtime.lastError.message));
-          return;
-        }
-        trackSourceFocus(downloadId, tabId);
-        activePreparedDownloads.set(downloadId, { url, tabId, offscreenMuxId });
-        resolve(downloadId);
-      },
-    );
-  });
+async function downloadPreparedUrl({ url, filename, folder, saveAs }, tabId, offscreenMuxId) {
+  if (typeof url !== "string" || !url) {
+    throw new TypeError("Prepared download URL must be a non-empty string.");
+  }
+  filename = (filename || `video-${Date.now()}.mp4`).replace(/[^a-zA-Z0-9.\-_]/g, "_");
+  folder = typeof folder === "string" ? folder.trim().replace(/^[/\\]+|[/\\]+$/g, "") : "";
+  const prepared = { url, tabId, offscreenMuxId };
+  if (folder && !hasForbiddenFolder(folder)) {
+    filename = `${folder}/${filename}`;
+    saveAs = false;
+  } else if (!saveAs && url.startsWith(`blob:${chrome.runtime.getURL("")}`)) {
+    await saveOffscreenAnchor(url, filename);
+    releasePreparedDownload(prepared);
+    return;
+  }
+  const downloadId = await startBrowserDownload({ url, filename, saveAs }, tabId);
+  activePreparedDownloads.set(downloadId, prepared);
+  return downloadId;
 }
 
 // ---------------------------------------------------------------------------

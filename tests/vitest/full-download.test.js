@@ -353,6 +353,20 @@ describe("full media download contract", () => {
     expect(showToast).toHaveBeenCalledWith("Video download started.");
   });
 
+  it.each([
+    ["https://cdn.cdninstagram.com/media/original.mp4?token=1", "original.mp4"],
+    ["https://cdn.cdninstagram.com/media/?token=1", "video-123456789.mp4"],
+  ])("names Instagram downloads from the selected video URL %s", async (url, filename) => {
+    vi.stubGlobal("location", new URL("https://www.instagram.com/reels/"));
+    vi.useFakeTimers();
+    vi.setSystemTime(123456789);
+    const video = createVideo({ currentSrc: "blob:https://www.instagram.com/source" });
+    video.closest = () => ({ getAttribute: () => "/reel/post-code/" });
+    const { portMessages } = installChromeRuntime();
+    await downloadMedia(video, url);
+    expect(portMessages.find((message) => message.action === "job-start")?.filename).toBe(filename);
+  });
+
   it("routes Telegram progressive full downloads through the page-media event with the media filename", async () => {
     const video = createVideo({
       dataset: { imdCaptureId: "tg-1" },

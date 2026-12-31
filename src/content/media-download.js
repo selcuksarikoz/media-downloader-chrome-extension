@@ -12,10 +12,8 @@ import {
   getSuggestedVideoName,
   isTelegramProgressiveUrl,
   isInstagramDirectVideoUrl,
-  isInstagramPage,
 } from "./utils.js";
 import { hasForbiddenFolder, readBlobAsDataUrl } from "../shared/utils.js";
-import { getInstagramReelLink } from "./instagram.js";
 import { BLOB_DOWNLOAD_EVENT, PAGE_MEDIA_DOWNLOAD_EVENT } from "./constants.js";
 import { sendBlobStoreMessage } from "./blob-store.js";
 import { showToast } from "./toast.js";
@@ -66,22 +64,17 @@ export async function downloadMedia(media, preferredUrl) {
     return;
   }
 
-  if (media.tagName === "VIDEO" && src.startsWith("blob:")) {
-    await streamBlobVideo(media, src);
-    releasePendingAction();
-    return;
-  }
-
-  if (media.tagName === "VIDEO" && isTelegramProgressiveUrl(src)) {
-    streamPageVideo(media, src);
-    releasePendingAction();
-    return;
-  }
-
-  if (media.tagName === "VIDEO" && isInstagramDirectVideoUrl(src)) {
-    streamPageVideo(media, src);
-    releasePendingAction();
-    return;
+  if (media.tagName === "VIDEO") {
+    const eventName = src.startsWith("blob:")
+      ? BLOB_DOWNLOAD_EVENT
+      : isTelegramProgressiveUrl(src) || isInstagramDirectVideoUrl(src)
+        ? PAGE_MEDIA_DOWNLOAD_EVENT
+        : null;
+    if (eventName) {
+      startStreamedDownload(media, src, getSuggestedVideoName(src), eventName);
+      releasePendingAction();
+      return;
+    }
   }
 
   const cleanFolder =
@@ -266,31 +259,4 @@ function startStreamedDownload(video, url, filename, eventName) {
     saveAs: settings.showSaveAs,
   });
   window.dispatchEvent(new CustomEvent(eventName, { detail }));
-}
-
-/** Download a page-owned media URL through the page's Service Worker. */
-function streamPageVideo(video, url) {
-  let filename;
-  if (isInstagramPage()) {
-    const reelLink = getInstagramReelLink(video);
-    if (reelLink) {
-      const href = reelLink.getAttribute("href") || "";
-      const match = href.match(/(?:reel|reels|p)\/([^/]+)/);
-      if (match) {
-        filename = `instagram-reel-${match[1]}.mp4`;
-      } else {
-        filename = `instagram-${Date.now()}.mp4`;
-      }
-    } else {
-      filename = `instagram-${Date.now()}.mp4`;
-    }
-  } else {
-    filename = getSuggestedVideoName(video);
-  }
-  startStreamedDownload(video, url, filename, PAGE_MEDIA_DOWNLOAD_EVENT);
-}
-
-/** Start streaming a blob video for download via the media bridge. */
-function streamBlobVideo(video, url) {
-  startStreamedDownload(video, url, getSuggestedVideoName(video), BLOB_DOWNLOAD_EVENT);
 }
